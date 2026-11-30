@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\GuestReservation;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Str;
-use Illuminate\\Validation\\ValidationException;
-use Inertia\\Inertia;
-use Inertia\\Response;
+use App\Models\GuestReservation;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class StaffAssignedEventsController extends Controller
 {
@@ -35,8 +35,8 @@ class StaffAssignedEventsController extends Controller
                     'eventType' => $reservation->event_type,
                     'venue' => $reservation->venue->name,
                     'date' => $reservation->event_date->format('Y-m-d'),
-                    'startTime' => \\Carbon\\Carbon::parse($reservation->start_time)->format('g:i A'),
-                    'endTime' => \\Carbon\\Carbon::parse($reservation->end_time)->format('g:i A'),
+                    'startTime' => \Carbon\Carbon::parse($reservation->start_time)->format('g:i A'),
+                    'endTime' => \Carbon\Carbon::parse($reservation->end_time)->format('g:i A'),
                     'guests' => $reservation->guest_count,
                     'customer' => $reservation->guest_name,
                     'phone' => $reservation->guest_phone,
@@ -96,9 +96,9 @@ class StaffAssignedEventsController extends Controller
 
     private function buildChecklist(?string $specialRequests): array
     {
-        $lines = preg_split('/\\r\\n|\\r|\\n/', trim((string) $specialRequests)) ?: [];
+        $lines = preg_split('/\r\n|\r|\n/', trim((string) $specialRequests)) ?: [];
         $items = collect($lines)
-            ->map(fn (string $line) => trim(preg_replace('/^[-*•]\\s*/u', '', $line)))
+            ->map(fn (string $line) => trim(preg_replace('/^[-*•]\s*/u', '', $line)))
             ->filter()
             ->values();
 

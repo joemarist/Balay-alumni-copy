@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -107,7 +108,7 @@ class AdminGuestReservationController extends Controller
 
         $updates = [
             'status' => $status,
-            'venue_prepared_at' => $status === 'Approved' ? $guestReservation->venue_prepared_at : null,
+            'venue_prepared_at' => in_array($status, ['Approved', 'Completed'], true) ? $guestReservation->venue_prepared_at : null,
         ];
 
         if ($status === 'Approved' && empty($guestReservation->preparation_checklist)) {

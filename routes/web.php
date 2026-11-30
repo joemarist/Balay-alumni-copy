@@ -13,6 +13,7 @@ use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\GuestCafeController;
 use App\Http\Controllers\GuestReservationController;
 use App\Http\Controllers\AdminGuestReservationController;
+use App\Http\Controllers\StaffAssignedEventsController;
 
 
 /*
