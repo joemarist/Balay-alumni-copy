@@ -5,8 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
+
 
 class Reservation extends Model
 {
@@ -38,6 +40,8 @@ class Reservation extends Model
         'payment_remarks',
         'payment_submitted_at',
         'status',
+        'allow_partial_payment',
+        'downpayment_percentage',
     ];
 
     protected function casts(): array
@@ -54,6 +58,8 @@ class Reservation extends Model
             'total_amount' => 'decimal:2',
             'payment_amount' => 'decimal:2',
             'payment_submitted_at' => 'datetime',
+            'allow_partial_payment' => 'boolean',
+            'downpayment_percentage' => 'integer',
         ];
     }
 
@@ -65,6 +71,10 @@ class Reservation extends Model
     public function venue(): BelongsTo
     {
         return $this->belongsTo(Venue::class);
+    }
+    public function payments(): HasMany
+    {
+        return $this->hasMany(ReservationPayment::class);
     }
 
     public function eventPackage(): BelongsTo

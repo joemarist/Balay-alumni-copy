@@ -28,29 +28,41 @@ type BackendVenue = {
     note: string | null;
     image: string | null;
     available: boolean;
+    allow_partial_payment: boolean;
+    downpayment_percentage: number | null;
 };
-
 export default function AdminVenues() {
     const { venues = [] } = usePage<{
         venues?: BackendVenue[];
     }>().props;
 
-    const databaseVenues: AdminVenue[] = venues.map((venue) => ({
-        id: venue.id,
-        name: venue.name,
-        description: venue.description,
-        category: venue.category,
-        minimumCapacityPax: venue.minimum_capacity_pax,
-        maximumCapacityPax: venue.maximum_capacity_pax,
-        rate: Number(venue.rate),
-        minimumBookingHours: Number(venue.minimum_booking_hours),
-        extensionRatePerHour: Number(venue.extension_rate_per_hour),
-        rateDuration: venue.rate_duration,
-        inclusions: venue.inclusions ?? [],
-        note: venue.note ?? undefined,
-        image: venue.image ?? undefined,
-        available: venue.available,
-    }));
+    const databaseVenues = useMemo<AdminVenue[]>(
+        () =>
+            venues.map((venue) => ({
+                id: venue.id,
+                name: venue.name,
+                description: venue.description,
+                category: venue.category,
+                minimumCapacityPax: venue.minimum_capacity_pax,
+                maximumCapacityPax: venue.maximum_capacity_pax,
+                rate: Number(venue.rate),
+
+                // Backend booking configuration
+                minimumBookingHours: Number(venue.minimum_booking_hours),
+                extensionRatePerHour: Number(venue.extension_rate_per_hour),
+                rateDuration: venue.rate_duration,
+
+                inclusions: venue.inclusions ?? [],
+                note: venue.note ?? undefined,
+                image: venue.image ?? undefined,
+                available: venue.available,
+
+                // Test1 payment configuration
+                allowPartialPayment: venue.allow_partial_payment ?? false,
+                downpaymentPercentage: venue.downpayment_percentage ?? null,
+            })),
+        [venues],
+    );
 
     const [venueList, setVenueList] =
         useState<AdminVenue[]>(databaseVenues);
@@ -105,6 +117,7 @@ export default function AdminVenues() {
         );
 
         formData.append('rate', String(values.rate));
+        formData.append('rate_duration', values.rateDuration);
 
         formData.append(
             'minimum_booking_hours',
@@ -129,6 +142,17 @@ export default function AdminVenues() {
         }
 
         formData.append('available', values.available ? '1' : '0');
+        formData.append(
+            'allow_partial_payment',
+            values.allowPartialPayment ? '1' : '0',
+        );
+
+        if (values.allowPartialPayment && values.downpaymentPercentage !== null) {
+            formData.append(
+                'downpayment_percentage',
+                String(values.downpaymentPercentage),
+            );
+        }
 
         router.post('/venues', formData, {
             forceFormData: true,
@@ -161,6 +185,7 @@ export default function AdminVenues() {
         );
 
         formData.append('rate', String(values.rate));
+        formData.append('rate_duration', values.rateDuration);
 
         formData.append(
             'minimum_booking_hours',
@@ -192,6 +217,18 @@ export default function AdminVenues() {
         }
 
         formData.append('available', values.available ? '1' : '0');
+
+        formData.append(
+            'allow_partial_payment',
+            values.allowPartialPayment ? '1' : '0',
+        );
+
+        if (values.allowPartialPayment && values.downpaymentPercentage !== null) {
+            formData.append(
+                'downpayment_percentage',
+                String(values.downpaymentPercentage),
+            );
+        }
 
         router.post(`/venues/${id}`, formData, {
             forceFormData: true,

@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Tests\TestCase;
+use Illuminate\Support\Facades\Artisan;
 
 test('guests are redirected to the login page', function () {
     /** @var TestCase $this */
@@ -11,6 +12,7 @@ test('guests are redirected to the login page', function () {
 });
 
 test('authenticated customers are redirected to the user dashboard', function () {
+    Artisan::call('db:seed', ['--class' => 'RolesAndPermissionsSeeder']);
     /** @var TestCase $this */
     $user = User::factory()->create([
         'email_verified_at' => now(),
@@ -26,6 +28,7 @@ test('authenticated customers are redirected to the user dashboard', function ()
 });
 
 test('authenticated admins are redirected to the admin dashboard', function () {
+    Artisan::call('db:seed', ['--class' => 'RolesAndPermissionsSeeder']);
     /** @var TestCase $this */
     $user = User::factory()->create([
         'email_verified_at' => now(),
@@ -41,6 +44,7 @@ test('authenticated admins are redirected to the admin dashboard', function () {
 });
 
 test('authenticated staff are redirected to the staff dashboard', function () {
+    Artisan::call('db:seed', ['--class' => 'RolesAndPermissionsSeeder']);
     /** @var TestCase $this */
     $user = User::factory()->create([
         'email_verified_at' => now(),

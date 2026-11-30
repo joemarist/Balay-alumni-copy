@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreGuestReservationRequest;
+use App\Http\Resources\GuestReservationResource;
+use App\Models\EventPackage;
+use App\Models\GuestReservation;
+use App\Models\Venue;
+use App\Services\GuestReservationPricing;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class GuestReservationController extends Controller
+{
+    // Shortest value that can be a booking reference, RSV-XXXXXXXX
+    private const MIN_LOOKUP_LENGTH = 12;
+
+
+    // Guest reservations page, venues come from the database
+    public function index(): Response
+    {
+        $venues = Venue::query()
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Venue $venue) => $this->venuePayload($venue))
+            ->values();
+
+        return Inertia::render('GuestReservations', [
+            'venues' => $venues,
+        ]);
+    }
+
+    // Finds a reservation by its full access token or full reference code
+    public function lookup(Request $request): JsonResponse
+    {
+        $query = trim((string) $request->query('q', ''));
+
+        if (strlen($query) < self::MIN_LOOKUP_LENGTH) {
+            return response()->json([]);
+        }
+
+        $reservations = GuestReservation::query()
+            ->with(['venue', 'eventPackage'])
+            ->where(function ($builder) use ($query) {
+                $builder->where('access_token', $query)
+                    ->orWhere('reference_code', strtoupper($query));
+            })
+            ->latest()
+            ->get();
+
+        return response()->json(
+            GuestReservationResource::collection($reservations)->resolve()
+        );
+    }
+
+    public function store(
+        StoreGuestReservationRequest $request,
+        GuestReservationPricing $pricing,
+    ): JsonResponse {
+        $data = $request->validated();
+
+        $venue = Venue::findOrFail($data['venue_id']);
+
+        // Add-ons are a list stored on the package, not a relationship
+        $package = ! empty($data['event_package_id'])
+            ? EventPackage::with(['venues'])->findOrFail($data['event_package_id'])
+            : null;
+
+        $quote = $pricing->calculate($venue, $package, $data);
+
+        $start = Carbon::createFromFormat('g:i A', $data['start_time'])->format('H:i:s');
+        $end = Carbon::createFromFormat('g:i A', $data['end_time'])->format('H:i:s');
+
+
+        $reservation = DB::transaction(function () use ($data, $venue, $package, $quote, $start, $end) {
+            // Lock the venue row so two guests cannot take the same slot at once
+            Venue::whereKey($venue->id)->lockForUpdate()->first();
+
+            // Only the booked time range is blocked, other time frames that day stay open
+            $hasOverlap = GuestReservation::query()
+                ->where('venue_id', $venue->id)
+                ->whereDate('event_date', $data['event_date'])
+                ->whereNotIn('status', ['Cancelled', 'Rejected'])
+                ->where('start_time', '<', $end)
+                ->where('end_time', '>', $start)
+                ->exists();
+
+            if ($hasOverlap) {
+                throw ValidationException::withMessages([
+                    'start_time' => 'This venue is already reserved for that date and time. Please choose another slot.',
+                ]);
+            }
+
+            return GuestReservation::create([
+                'reference_code' => GuestReservation::generateReferenceCode(),
+                'access_token' => GuestReservation::generateAccessToken(),
+
+                'guest_name' => trim($data['guest_name']),
+                'guest_email' => trim($data['guest_email']),
+                'guest_phone' => trim($data['guest_phone']),
+                'affiliation' => $data['affiliation'] ?? null,
+
+                'venue_id' => $venue->id,
+                'event_package_id' => $package?->id,
+                'event_type' => $data['event_type'],
+                'guest_count' => $data['guest_count'],
+                'event_date' => $data['event_date'],
+                'start_time' => $start,
+                'end_time' => $end,
+                'duration_hours' => $quote['duration_hours'],
+                'extension_hours' => $quote['extension_hours'],
+                'selected_addons' => $quote['selected_addons'],
+
+                'payment_method' => $data['payment_method'],
+                'special_requests' => $data['special_requests'] ?? null,
+                'total_amount' => $quote['total'],
+                'status' => 'Pending',
+            ]);
+        });
+
+        $reservation->load(['venue', 'eventPackage']);
+
+        return response()->json((new GuestReservationResource($reservation))->resolve(), 201);
+    }
+
+
+    // Only the fields the guest page needs, with the types React expects
+    private function venuePayload(Venue $venue): array
+    {
+        $inclusions = is_string($venue->inclusions)
+            ? json_decode($venue->inclusions, true)
+            : $venue->inclusions;
+
+        return [
+            'id' => $venue->id,
+            'name' => $venue->name,
+            'description' => $venue->description,
+            'category' => $venue->category,
+            'minimum_capacity_pax' => $venue->minimum_capacity_pax,
+            'maximum_capacity_pax' => $venue->maximum_capacity_pax,
+            'rate' => (float) $venue->rate,
+            'minimum_booking_hours' => (int) $venue->minimum_booking_hours,
+            'extension_rate_per_hour' => (float) $venue->extension_rate_per_hour,
+            'inclusions' => array_values((array) ($inclusions ?? [])),
+            'note' => $venue->note,
+            'image' => $this->imageUrl($venue->image),
+            'available' => (bool) $venue->available,
+        ];
+    }
+
+    // Full links and /paths are used as they are, other values are read from the public disk
+    private function imageUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://', '/'])) {
+            return $path;
+        }
+
+        return Storage::disk('public')->url($path);
+    }
+}

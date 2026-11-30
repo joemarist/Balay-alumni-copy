@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import React, { useState, useMemo, createContext, useContext } from 'react';
 
 // ─── INLINE SVG ICONS ───────────────────────────────────────────────────────
@@ -8,14 +8,39 @@ const IconLeft = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/20
 const IconRight = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="9 18 15 12 9 6"></polyline></svg>;
 const IconX = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
 const IconMapPin = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>;
+const IconBan = ({ className = "w-5 h-5" }) => <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+>
+    <circle cx="12" cy="12" r="10"></circle>
+    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+</svg>;
 
 // ─── TYPES & UTILS ──────────────────────────────────────────────────────────
 type ViewMode = 'week' | 'month';
 type StatusType = 'Booked' | 'Pending';
 
 interface Venue { id: string; name: string; }
-interface Reservation { id: string; venueId: string; date: string; startTime: string; endTime: string; status: 'Booked' | 'Pending'; eventName: string; }
+interface Reservation {
+    venueId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    status: 'Booked' | 'Pending';
+    eventType: string;
+}
 
+interface Block {
+    venueId: string;
+    date: string;
+    reason: string;
+}
 const cn = (...classes: (string | undefined | false | null)[]) => classes.filter(Boolean).join(" ");
 const formatDateStr = (d: Date) => {
     const y = d.getFullYear();
@@ -27,72 +52,52 @@ const formatDateStr = (d: Date) => {
 
 const getShortVenueName = (name: string) => {
     if (name.includes('Function Hall')) {
-return 'Function Hall';
-}
+        return 'Function Hall';
+    }
 
     if (name.includes('Conference Room')) {
-return 'Conference Room';
-}
+        return 'Conference Room';
+    }
 
     if (name.includes('Whole Area')) {
-return 'Whole Area';
-}
+        return 'Whole Area';
+    }
 
     return name;
 };
 
-// ─── MOCK DATA ──────────────────────────────────────────────────────────────
-const MOCK_VENUES: Venue[] = [
-    { id: 'v1', name: 'Balay Alumni Function Hall' },
-    { id: 'v2', name: 'Balay Cafe Conference Room' },
-    { id: 'v3', name: 'Whole Area of Balay Alumni' },
-];
-
-const MOCK_RESERVATIONS: Reservation[] = [
-    { id: 'r1', venueId: 'v1', date: '2026-09-07', startTime: '08:00', endTime: '10:00', status: 'Booked', eventName: 'Corporate Summit' },
-    { id: 'r2', venueId: 'v2', date: '2026-09-07', startTime: '10:30', endTime: '12:00', status: 'Booked', eventName: 'Board Meeting' },
-    { id: 'r3', venueId: 'v1', date: '2026-09-07', startTime: '13:00', endTime: '15:00', status: 'Pending', eventName: 'Client Presentation' },
-    { id: 'r4', venueId: 'v2', date: '2026-09-07', startTime: '15:30', endTime: '17:00', status: 'Pending', eventName: 'Team Meeting' },
-    { id: 'r5', venueId: 'v3', date: '2026-09-07', startTime: '18:00', endTime: '22:00', status: 'Booked', eventName: 'Company Anniversary' },
-    { id: 'r6', venueId: 'v1', date: '2026-09-08', startTime: '09:00', endTime: '11:00', status: 'Booked', eventName: 'Workshop' },
-    { id: 'r7', venueId: 'v2', date: '2026-09-08', startTime: '14:00', endTime: '16:00', status: 'Pending', eventName: 'Consultation' },
-    { id: 'r8', venueId: 'v1', date: '2026-09-09', startTime: '10:00', endTime: '12:00', status: 'Booked', eventName: 'Product Launch' },
-    { id: 'r9', venueId: 'v2', date: '2026-09-09', startTime: '10:00', endTime: '12:00', status: 'Booked', eventName: 'Interviews' },
-    { id: 'r10', venueId: 'v3', date: '2026-09-09', startTime: '18:00', endTime: '23:00', status: 'Pending', eventName: 'Alumni Mixer' },
-    { id: 'r11', venueId: 'v1', date: '2026-09-10', startTime: '08:00', endTime: '10:00', status: 'Booked', eventName: 'Morning Seminar' },
-    { id: 'r12', venueId: 'v1', date: '2026-09-10', startTime: '11:00', endTime: '13:00', status: 'Booked', eventName: 'Client Meeting' },
-    { id: 'r13', venueId: 'v1', date: '2026-09-10', startTime: '14:00', endTime: '17:00', status: 'Booked', eventName: 'Training Workshop' },
-    { id: 'r14', venueId: 'v3', date: '2026-09-11', startTime: '16:00', endTime: '20:00', status: 'Booked', eventName: 'Wedding Prep' },
-    { id: 'r15', venueId: 'v1', date: '2026-09-11', startTime: '18:00', endTime: '22:00', status: 'Pending', eventName: 'Rehearsal Dinner' },
-    { id: 'r16', venueId: 'v1', date: '2026-09-13', startTime: '09:00', endTime: '15:00', status: 'Booked', eventName: 'Sunday Service' },
-    { id: 'r17', venueId: 'v2', date: '2026-09-13', startTime: '10:00', endTime: '12:00', status: 'Pending', eventName: 'Committee Meeting' },
-];
 
 // ─── CONTEXT ────────────────────────────────────────────────────────────────
 const CalendarContext = createContext<any>(null);
 function useCalendar() {
- return useContext(CalendarContext); 
+    return useContext(CalendarContext);
 }
 
 // ─── MAIN COMPONENT ─────────────────────────────────────────────────────────
 export default function UserCalendar() {
-    const [venues] = useState<Venue[]>(MOCK_VENUES);
-    const [reservations] = useState<Reservation[]>(MOCK_RESERVATIONS);
-    
-    const [currentDate, setCurrentDate] = useState(new Date('2026-09-07T00:00:00'));
+    const { venues, reservations, blocks } = usePage<{
+        venues: Venue[];
+        reservations: Reservation[];
+        blocks: Block[];
+    }>().props;
+
+    const [currentDate, setCurrentDate] = useState(new Date());
     const [viewMode, setViewMode] = useState<ViewMode>('week');
     const [activeFilter, setActiveFilter] = useState<StatusType | 'All'>('All');
-    
-    const [selectedMobileDate, setSelectedMobileDate] = useState<string>(formatDateStr(new Date('2026-09-07')));
+
+    const [selectedMobileDate, setSelectedMobileDate] = useState<string>(
+        formatDateStr(new Date())
+    );
+
     const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
-    const [selectedDayDetails, setSelectedDayDetails] = useState<{dateStr: string} | null>(null);
+    const [selectedDayDetails, setSelectedDayDetails] = useState<{ dateStr: string } | null>(null);
 
     const weekDates = useMemo(() => {
         const dates = [];
         const start = new Date(currentDate);
         const day = start.getDay();
         start.setDate(start.getDate() - day + (day === 0 ? -6 : 1));
- 
+
         for (let i = 0; i < 7; i++) {
             const d = new Date(start);
             d.setDate(start.getDate() + i);
@@ -107,7 +112,7 @@ export default function UserCalendar() {
         setCurrentDate(today);
         setSelectedMobileDate(formatDateStr(today));
     };
-    
+
     const handlePrev = () => {
         const d = new Date(currentDate);
 
@@ -133,20 +138,30 @@ export default function UserCalendar() {
 
     const reservationsByDate = useMemo(() => {
         const map = new Map<string, Reservation[]>();
-        reservations.forEach(r => {
+        (reservations ?? []).forEach((r) => {
             if (!map.has(r.date)) {
-map.set(r.date, []);
-}
+                map.set(r.date, []);
+            }
 
             map.get(r.date)!.push(r);
         });
 
         return map;
     }, [reservations]);
+    const blocksByDate = useMemo(() => {
+        const map = new Map<string, Block[]>();
+
+        (blocks ?? []).forEach((block) => {
+            const existing = map.get(block.date) ?? [];
+            map.set(block.date, [...existing, block]);
+        });
+
+        return map;
+    }, [blocks]);
 
     return (
         <CalendarContext.Provider value={{
-            venues, reservationsByDate, viewMode, activeFilter, setActiveFilter, 
+            venues, reservationsByDate, blocksByDate, viewMode, activeFilter, setActiveFilter,
             weekDates, currentDate, setCurrentDate, setViewMode,
             selectedMobileDate, setSelectedMobileDate,
             selectedDayDetails, setSelectedDayDetails, setSelectedRes
@@ -163,23 +178,23 @@ map.set(r.date, []);
                 <div className="flex-1 flex flex-col overflow-hidden min-w-0 w-full">
                     <main className="flex-1 flex flex-col overflow-hidden min-w-0 w-full">
                         <div className="bg-white dark:bg-[#0F172A] border-b border-gray-200 dark:border-slate-800 p-4 md:px-6 flex flex-col lg:flex-row justify-between gap-4 flex-shrink-0 min-w-0 w-full">
-                            
+
                             {/* Mobile/Tablet Toolbar */}
                             <div className="flex lg:hidden flex-col gap-3 w-full min-w-0">
                                 <div className="flex items-center bg-gray-50 dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-700 p-1 w-full min-w-0">
                                     <button onClick={handlePrev} className="p-2 hover:bg-white dark:hover:bg-slate-800 text-gray-500 dark:text-slate-400 rounded-lg transition-colors flex items-center justify-center min-w-[40px] flex-shrink-0"><IconLeft className="w-4 h-4" /></button>
                                     <div className="flex-1 text-center font-semibold text-xs sm:text-sm px-2 text-gray-900 dark:text-slate-200 select-none truncate min-w-0">
-                                        {viewMode === 'week' 
-                                            ? `${weekDates[0].toLocaleDateString('default',{month:'short', day:'numeric'})} - ${weekDates[6].toLocaleDateString('default',{month:'short', day:'numeric'})}`
-                                            : currentDate.toLocaleDateString('default',{month:'long', year:'numeric'})}
+                                        {viewMode === 'week'
+                                            ? `${weekDates[0].toLocaleDateString('default', { month: 'short', day: 'numeric' })} - ${weekDates[6].toLocaleDateString('default', { month: 'short', day: 'numeric' })}`
+                                            : currentDate.toLocaleDateString('default', { month: 'long', year: 'numeric' })}
                                     </div>
                                     <button onClick={handleNext} className="p-2 hover:bg-white dark:hover:bg-slate-800 text-gray-500 dark:text-slate-400 rounded-lg transition-colors flex items-center justify-center min-w-[40px] flex-shrink-0"><IconRight className="w-4 h-4" /></button>
                                 </div>
                                 <div className="flex gap-2 w-full min-w-0">
                                     <button onClick={handleJumpToday} className="flex-1 px-2 py-2 min-h-[44px] text-xs font-bold bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-300 rounded-xl transition-colors border border-gray-200 dark:border-slate-700 truncate">Today</button>
                                     <div className="flex flex-1 bg-gray-50 dark:bg-slate-900 p-1 rounded-xl border border-gray-200 dark:border-slate-700 min-w-0">
-                                        <button onClick={()=>setViewMode('week')} className={cn("flex-1 px-2 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all truncate", viewMode === 'week' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Week</button>
-                                        <button onClick={()=>setViewMode('month')} className={cn("flex-1 px-2 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all truncate", viewMode === 'month' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Month</button>
+                                        <button onClick={() => setViewMode('week')} className={cn("flex-1 px-2 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all truncate", viewMode === 'week' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Week</button>
+                                        <button onClick={() => setViewMode('month')} className={cn("flex-1 px-2 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all truncate", viewMode === 'month' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Month</button>
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap gap-2 w-full min-w-0">
@@ -193,17 +208,17 @@ map.set(r.date, []);
                                     <div className="flex items-center bg-gray-50 dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-700 p-1 flex-shrink-0">
                                         <button onClick={handlePrev} className="p-1.5 hover:bg-white dark:hover:bg-slate-800 text-gray-500 dark:text-slate-400 rounded-lg transition-colors"><IconLeft className="w-4 h-4" /></button>
                                         <div className="font-semibold text-sm px-4 text-gray-900 dark:text-slate-200 select-none whitespace-nowrap">
-                                            {viewMode === 'week' 
-                                                ? `${weekDates[0].toLocaleDateString('default',{month:'short', day:'numeric'})} - ${weekDates[6].toLocaleDateString('default',{month:'short', day:'numeric'})}`
-                                                : currentDate.toLocaleDateString('default',{month:'long', year:'numeric'})}
+                                            {viewMode === 'week'
+                                                ? `${weekDates[0].toLocaleDateString('default', { month: 'short', day: 'numeric' })} - ${weekDates[6].toLocaleDateString('default', { month: 'short', day: 'numeric' })}`
+                                                : currentDate.toLocaleDateString('default', { month: 'long', year: 'numeric' })}
                                         </div>
                                         <button onClick={handleNext} className="p-1.5 hover:bg-white dark:hover:bg-slate-800 text-gray-500 dark:text-slate-400 rounded-lg transition-colors"><IconRight className="w-4 h-4" /></button>
                                     </div>
                                     <button onClick={handleJumpToday} className="px-4 py-2 min-h-[36px] text-xs font-bold bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-300 rounded-xl transition-colors border border-gray-200 dark:border-slate-700 whitespace-nowrap flex-shrink-0">Today</button>
-                                    
+
                                     <div className="flex bg-gray-50 dark:bg-slate-900 p-1 rounded-xl border border-gray-200 dark:border-slate-700 flex-shrink-0">
-                                        <button onClick={()=>setViewMode('week')} className={cn("px-4 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all", viewMode === 'week' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Week</button>
-                                        <button onClick={()=>setViewMode('month')} className={cn("px-4 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all", viewMode === 'month' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Month</button>
+                                        <button onClick={() => setViewMode('week')} className={cn("px-4 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all", viewMode === 'week' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Week</button>
+                                        <button onClick={() => setViewMode('month')} className={cn("px-4 py-1.5 min-h-[36px] text-xs font-bold rounded-lg transition-all", viewMode === 'month' ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow" : "text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200")}>Month</button>
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap gap-2 min-w-0">
@@ -234,12 +249,12 @@ map.set(r.date, []);
 
 function TopStatsContent() {
     const { reservationsByDate, activeFilter, setActiveFilter, weekDates, viewMode, currentDate } = useCalendar();
-    
+
     const stats = useMemo(() => {
         const relevantRes: Reservation[] = [];
-        
+
         if (viewMode === 'week') {
-            (weekDates ?? []).forEach((d:Date) => {
+            (weekDates ?? []).forEach((d: Date) => {
                 const dateStr = formatDateStr(d);
                 relevantRes.push(...(reservationsByDate.get(dateStr) ?? []));
             });
@@ -272,7 +287,7 @@ function TopStatsContent() {
                 const isActive = activeFilter === stat.id;
 
                 return (
-                    <button 
+                    <button
                         key={stat.id}
                         onClick={() => setActiveFilter(isActive ? 'All' : stat.id as StatusType)}
                         className={cn(
@@ -290,8 +305,16 @@ function TopStatsContent() {
 }
 
 function DesktopWeekGrid() {
-    const { weekDates, reservationsByDate, activeFilter, setSelectedDayDetails, venues } = useCalendar();
-    
+
+    const {
+        weekDates,
+        reservationsByDate,
+        blocksByDate,
+        activeFilter,
+        setSelectedDayDetails,
+        venues,
+    } = useCalendar();
+
     return (
         <div className="bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-slate-800 rounded-2xl shadow-sm dark:shadow-xl overflow-hidden flex flex-col h-full w-full min-w-0">
             <div className="grid w-full text-sm sticky top-0 z-30 bg-white dark:bg-[#0F172A] shadow-sm border-b border-gray-200 dark:border-slate-800 gap-[1px] min-w-0" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
@@ -303,21 +326,23 @@ function DesktopWeekGrid() {
                     </div>
                 ))}
             </div>
-            
+
             <div className="grid w-full flex-1 gap-[1px] min-w-0 bg-gray-200 dark:bg-slate-700" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
                 {(weekDates ?? []).map((date: Date) => {
                     const dateStr = formatDateStr(date);
                     const dayRes = reservationsByDate.get(dateStr) ?? [];
-                    
+                    const dayBlocks = blocksByDate.get(dateStr) ?? [];
                     return (
                         <div key={dateStr} className="bg-white dark:bg-[#0F172A] p-1.5 lg:p-2 transition-colors flex flex-col min-h-0 min-w-0 h-full overflow-y-auto hide-scrollbar gap-1.5">
-                            {[...dayRes].sort((a,b) => a.startTime.localeCompare(b.startTime)).map(res => {
-                                const venue = venues.find((v:Venue) => v.id === res.venueId);
+                            {[...dayRes].sort((a, b) => a.startTime.localeCompare(b.startTime)).map(res => {
+                                const venue = (venues ?? []).find(
+                                    (v: Venue) => String(v.id) === String(res.venueId)
+                                );
                                 const isDimmed = activeFilter !== 'All' && activeFilter !== res.status;
-                                
+
                                 return (
-                                    <button 
-                                        key={res.id}
+                                    <button
+                                        key={`${res.venueId}-${res.date}-${res.startTime}-${res.endTime}-${res.status}`}
                                         onClick={() => !isDimmed && setSelectedDayDetails({ dateStr })}
                                         className={cn(
                                             "text-left p-1.5 lg:p-2 rounded-lg border transition-all flex flex-col gap-1 w-full min-w-0 overflow-hidden",
@@ -325,8 +350,13 @@ function DesktopWeekGrid() {
                                             res.status === 'Pending' ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-900/60" : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/40 dark:text-rose-300 dark:border-rose-900/60"
                                         )}
                                     >
-                                        <div className="text-[10px] font-bold truncate leading-tight w-full">{res.eventName}</div>
-                                        <div className="text-[9px] font-mono opacity-80 truncate w-full hidden sm:block">{res.startTime} - {res.endTime}</div>
+
+                                        <div className="text-[9px] font-mono opacity-80 truncate w-full hidden sm:block">
+                                            {res.startTime} - {res.endTime}
+                                        </div>
+                                        <div className="text-[10px] font-semibold truncate w-full">
+                                            {res.eventType || 'Reservation'}
+                                        </div>
                                         <div className="text-[9px] opacity-70 truncate w-full flex items-center gap-1 mt-0.5">
                                             <IconMapPin className="w-2.5 h-2.5 flex-shrink-0" />
                                             <span className="truncate">{venue ? getShortVenueName(venue.name) : 'Venue'}</span>
@@ -334,6 +364,20 @@ function DesktopWeekGrid() {
                                     </button>
                                 );
                             })}
+                            {dayBlocks.length > 0 && (
+                                <button
+                                    className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-lg p-2"
+                                    title={
+                                        dayBlocks
+                                            .map((block: Block) => block.reason)
+                                            .filter(Boolean)
+                                            .join(', ') || 'This date is blocked'
+                                    }
+                                >
+                                    <IconBan className="w-4 h-4 flex-shrink-0" />
+                                    <span>Unavailable</span>
+                                </button>
+                            )}
                         </div>
                     );
                 })}
@@ -343,27 +387,32 @@ function DesktopWeekGrid() {
 }
 
 function DesktopMonthGrid() {
-    const { currentDate, reservationsByDate, activeFilter, setSelectedDayDetails } = useCalendar();
-    
+    const {
+        currentDate,
+        reservationsByDate,
+        activeFilter,
+        setSelectedDayDetails,
+        venues,
+    } = useCalendar();
     const days = useMemo(() => {
         const year = currentDate.getFullYear();
         const month = currentDate.getMonth();
         const firstDay = new Date(year, month, 1).getDay();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
-        
+
         const arr = [];
-        const shift = firstDay === 0 ? 6 : firstDay - 1; 
-        
+        const shift = firstDay === 0 ? 6 : firstDay - 1;
+
         const prevMonthDays = new Date(year, month, 0).getDate();
 
         for (let i = shift - 1; i >= 0; i--) {
             arr.push({ day: prevMonthDays - i, isCurrentMonth: false, fullDate: new Date(year, month - 1, prevMonthDays - i) });
         }
-        
+
         for (let i = 1; i <= daysInMonth; i++) {
             arr.push({ day: i, isCurrentMonth: true, fullDate: new Date(year, month, i) });
         }
-        
+
         const totalRows = Math.ceil(arr.length / 7);
         const totalCells = totalRows * 7;
         let nextMonthDay = 1;
@@ -371,7 +420,7 @@ function DesktopMonthGrid() {
         while (arr.length < totalCells) {
             arr.push({ day: nextMonthDay++, isCurrentMonth: false, fullDate: new Date(year, month + 1, nextMonthDay - 1) });
         }
-        
+
         return { arr, rows: totalRows };
     }, [currentDate]);
 
@@ -387,7 +436,7 @@ function DesktopMonthGrid() {
                     <div key={d} className="p-3 text-center text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest sm:hidden truncate min-w-0">{d}</div>
                 ))}
             </div>
-            
+
             <div className={cn("grid grid-cols-7 flex-1 min-h-0 overflow-hidden min-w-0 w-full", days.rows === 5 ? "grid-rows-5" : "grid-rows-6")}>
                 {(days.arr ?? []).map((dateObj, idx) => {
                     const dateStr = formatDateStr(dateObj.fullDate);
@@ -395,10 +444,27 @@ function DesktopMonthGrid() {
                     const isToday = dateStr === todayStr;
 
                     const items = [
-                        ...dayRes.filter(r => r.status === 'Booked').map(r => ({ key: 'r' + r.id, label: r.eventName, time: r.startTime, venueId: r.venueId, kind: 'Booked' })),
-                        ...dayRes.filter(r => r.status === 'Pending').map(r => ({ key: 'r' + r.id, label: r.eventName, time: r.startTime, venueId: r.venueId, kind: 'Pending' }))
+                        ...dayRes
+                            .filter(r => r.status === 'Booked')
+                            .map(r => ({
+                                key: `${r.venueId}-${r.date}-${r.startTime}-${r.endTime}-Booked`,
+                                label: `${r.startTime} - ${r.endTime}`,
+                                time: r.startTime,
+                                venueId: r.venueId,
+                                kind: 'Booked',
+                            })),
+
+                        ...dayRes
+                            .filter(r => r.status === 'Pending')
+                            .map(r => ({
+                                key: `${r.venueId}-${r.date}-${r.startTime}-${r.endTime}-Pending`,
+                                label: `${r.startTime} - ${r.endTime}`,
+                                time: r.startTime,
+                                venueId: r.venueId,
+                                kind: 'Pending',
+                            })),
                     ].sort((a, b) => a.time.localeCompare(b.time));
-                    
+
                     const filteredItems = items.filter(item => activeFilter === 'All' || activeFilter === item.kind);
                     const maxVisible = days.rows === 6 ? 2 : 3;
                     const visibleItems = filteredItems.slice(0, maxVisible);
@@ -410,12 +476,12 @@ function DesktopMonthGrid() {
                     };
 
                     return (
-                        <div 
-                            key={idx} 
+                        <div
+                            key={idx}
                             onClick={() => {
                                 if (!dateObj.isCurrentMonth) {
-return;
-}
+                                    return;
+                                }
 
                                 if (dayRes.length > 0) {
                                     setSelectedDayDetails({ dateStr });
@@ -430,11 +496,11 @@ return;
                                 "text-[10px] sm:text-xs font-bold mb-1 flex-shrink-0 w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full transition-colors",
                                 isToday ? "bg-rose-600 text-white shadow-md" : "text-gray-600 dark:text-slate-400 group-hover:text-rose-600 dark:group-hover:text-rose-400"
                             )}>{dateObj.day}</span>
-                            
+
                             <div className="flex-1 flex flex-col gap-0.5 sm:gap-1 overflow-hidden pointer-events-none min-h-0 w-full min-w-0">
                                 {(visibleItems ?? []).map(item => {
                                     return (
-                                        <div key={item.key} 
+                                        <div key={item.key}
                                             className={cn(
                                                 "text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 sm:py-1 rounded border flex justify-between items-center gap-1 sm:gap-2 transition-colors w-full text-left overflow-hidden flex-shrink-0 min-w-0",
                                                 kindStyle[item.kind],
@@ -462,26 +528,26 @@ return;
 
 function MobileMonthGrid() {
     const { currentDate, reservationsByDate, activeFilter, setSelectedMobileDate, setViewMode } = useCalendar();
-    
+
     const days = useMemo(() => {
         const year = currentDate.getFullYear();
         const month = currentDate.getMonth();
         const firstDay = new Date(year, month, 1).getDay();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
-        
+
         const arr = [];
-        const shift = firstDay === 0 ? 6 : firstDay - 1; 
-        
+        const shift = firstDay === 0 ? 6 : firstDay - 1;
+
         const prevMonthDays = new Date(year, month, 0).getDate();
 
         for (let i = shift - 1; i >= 0; i--) {
             arr.push({ day: prevMonthDays - i, isCurrentMonth: false, fullDate: new Date(year, month - 1, prevMonthDays - i) });
         }
-        
+
         for (let i = 1; i <= daysInMonth; i++) {
             arr.push({ day: i, isCurrentMonth: true, fullDate: new Date(year, month, i) });
         }
-        
+
         const totalRows = Math.ceil(arr.length / 7);
         const totalCells = totalRows * 7;
         let nextMonthDay = 1;
@@ -489,7 +555,7 @@ function MobileMonthGrid() {
         while (arr.length < totalCells) {
             arr.push({ day: nextMonthDay++, isCurrentMonth: false, fullDate: new Date(year, month + 1, nextMonthDay - 1) });
         }
-        
+
         return { arr, rows: totalRows };
     }, [currentDate]);
 
@@ -502,7 +568,7 @@ function MobileMonthGrid() {
                     <div key={d} className="p-3 text-center text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest truncate min-w-0">{d}</div>
                 ))}
             </div>
-            
+
             <div className={cn("grid grid-cols-7 flex-1 min-h-0 overflow-hidden min-w-0 w-full", days.rows === 5 ? "grid-rows-5" : "grid-rows-6")}>
                 {(days.arr ?? []).map((dateObj, idx) => {
                     if (!dateObj.isCurrentMonth) {
@@ -517,11 +583,11 @@ function MobileMonthGrid() {
                     const hasPending = dayRes.some(r => r.status === 'Pending' && (activeFilter === 'All' || activeFilter === 'Pending'));
 
                     return (
-                        <div 
-                            key={idx} 
+                        <div
+                            key={idx}
                             onClick={() => {
                                 setSelectedMobileDate(dateStr);
-                                setViewMode('week'); 
+                                setViewMode('week');
                             }}
                             className="border-b border-r border-gray-200 dark:border-slate-800 p-2 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors flex flex-col items-center justify-center cursor-pointer min-h-[60px] min-w-0"
                         >
@@ -543,7 +609,7 @@ function MobileMonthGrid() {
 
 function MobileAgenda() {
     const { setCurrentDate, venues, reservationsByDate, activeFilter, selectedMobileDate, setSelectedMobileDate, setSelectedDayDetails } = useCalendar();
-    
+
     const selectedRes = reservationsByDate.get(selectedMobileDate) ?? [];
 
     const handleMobilePrevDay = () => {
@@ -570,9 +636,9 @@ function MobileAgenda() {
         <div className="flex flex-col h-full w-full space-y-4 min-w-0">
             <div className="flex-shrink-0 w-full min-w-0">
                 <div className="flex items-center justify-between bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-slate-700 rounded-xl p-2 shadow-sm min-w-0">
-                    <button onClick={handleMobilePrevDay} className="p-2 hover:bg-gray-50 dark:hover:bg-slate-800 rounded-lg flex-shrink-0 transition-colors"><IconLeft className="w-4 h-4 text-gray-600 dark:text-slate-400"/></button>
+                    <button onClick={handleMobilePrevDay} className="p-2 hover:bg-gray-50 dark:hover:bg-slate-800 rounded-lg flex-shrink-0 transition-colors"><IconLeft className="w-4 h-4 text-gray-600 dark:text-slate-400" /></button>
                     <h2 className="text-xs sm:text-sm font-bold tracking-widest text-gray-900 dark:text-white uppercase truncate px-2 min-w-0">{mobileDateDisplay}</h2>
-                    <button onClick={handleMobileNextDay} className="p-2 hover:bg-gray-50 dark:hover:bg-slate-800 rounded-lg flex-shrink-0 transition-colors"><IconRight className="w-4 h-4 text-gray-600 dark:text-slate-400"/></button>
+                    <button onClick={handleMobileNextDay} className="p-2 hover:bg-gray-50 dark:hover:bg-slate-800 rounded-lg flex-shrink-0 transition-colors"><IconRight className="w-4 h-4 text-gray-600 dark:text-slate-400" /></button>
                 </div>
             </div>
 
@@ -583,18 +649,20 @@ function MobileAgenda() {
                     </div>
                 ) : (
                     <div className="flex flex-col gap-3 min-w-0 w-full">
-                        {[...selectedRes].sort((a,b) => a.startTime.localeCompare(b.startTime)).map(res => {
-                            const venue = venues.find((v:Venue) => v.id === res.venueId);
+                        {[...selectedRes].sort((a, b) => a.startTime.localeCompare(b.startTime)).map(res => {
+                            const venue = (venues ?? []).find(
+                                (v: Venue) => String(v.id) === String(res.venueId)
+                            );
                             const isPending = res.status === 'Pending';
                             const isDimmed = activeFilter !== 'All' && activeFilter !== res.status;
-                            
+
                             if (isDimmed) {
-return null;
-}
-                            
+                                return null;
+                            }
+
                             return (
-                                <button 
-                                    key={res.id} 
+                                <button
+                                    key={`${res.venueId}-${res.date}-${res.startTime}-${res.endTime}-${res.status}`}
                                     onClick={() => setSelectedDayDetails({ dateStr: selectedMobileDate })}
                                     className={cn(
                                         "text-left border rounded-xl p-4 flex flex-col gap-2 w-full transition-all cursor-pointer min-w-0",
@@ -603,12 +671,14 @@ return null;
                                     )}
                                 >
                                     <div className="flex justify-between items-start w-full gap-2 min-w-0 mb-1">
-                                        <span className="text-sm font-bold truncate w-full min-w-0">{res.eventName}</span>
+                                        <span className="text-sm font-bold truncate w-full min-w-0">
+                                            {res.eventType || 'Reservation'}
+                                        </span>
                                         <span className={cn("text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-sm flex-shrink-0", isPending ? "bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300" : "bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300")}>{res.status}</span>
                                     </div>
                                     <div className="flex flex-col gap-1 mt-1">
-                                       <span className="text-xs font-mono opacity-80 flex-shrink-0 flex items-center gap-1.5"><IconClock className="w-3.5 h-3.5" /> {res.startTime} - {res.endTime}</span>
-                                       <span className="text-xs opacity-80 flex-shrink-0 flex items-center gap-1.5"><IconMapPin className="w-3.5 h-3.5" /> {venue ? getShortVenueName(venue.name) : 'Unknown Venue'}</span>
+                                        <span className="text-xs font-mono opacity-80 flex-shrink-0 flex items-center gap-1.5"><IconClock className="w-3.5 h-3.5" /> {res.startTime} - {res.endTime}</span>
+                                        <span className="text-xs opacity-80 flex-shrink-0 flex items-center gap-1.5"><IconMapPin className="w-3.5 h-3.5" /> {venue ? getShortVenueName(venue.name) : 'Unknown Venue'}</span>
                                     </div>
                                 </button>
                             );
@@ -622,75 +692,188 @@ return null;
 
 // ─── MODALS ─────────────────────────────────────────────────────────────────
 
-function DayReservationsModal({ dateStr, onClose }: { dateStr: string, onClose: () => void }) {
-    const { reservationsByDate, venues, setSelectedRes } = useCalendar();
-    
+function DayReservationsModal({
+    dateStr,
+    onClose,
+}: {
+    dateStr: string;
+    onClose: () => void;
+}) {
+    const {
+        reservationsByDate,
+        blocksByDate,
+        venues,
+        setSelectedRes,
+    } = useCalendar();
+
     const dayRes: Reservation[] = reservationsByDate.get(dateStr) ?? [];
-    const d = new Date(dateStr);
-    const formattedDate = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const dayBlocks: Block[] = blocksByDate.get(dateStr) ?? [];
+
+    const d = new Date(`${dateStr}T00:00:00`);
+
+    const formattedDate = d.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+    });
 
     return (
         <div className="fixed inset-0 z-[50] flex items-center justify-center p-3 sm:p-4 bg-black/40 dark:bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
             <div className="bg-white dark:bg-[#0F172A] border-t sm:border border-gray-200 dark:border-slate-800 rounded-2xl w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-md shadow-2xl flex flex-col mt-auto sm:mt-0 min-w-0">
+
+                {/* HEADER */}
                 <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800 flex justify-between items-center bg-gray-50 dark:bg-[#1E293B] rounded-t-2xl min-w-0">
                     <div className="min-w-0 pr-4 flex-1">
-                        <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate w-full">Events for {formattedDate}</h2>
+                        <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate w-full">
+                            Events for {formattedDate}
+                        </h2>
                     </div>
-                    <button onClick={onClose} className="text-gray-500 dark:text-slate-500 hover:bg-gray-200 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-white p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors cursor-pointer flex-shrink-0"><IconX className="w-5 h-5"/></button>
+
+                    <button
+                        onClick={onClose}
+                        className="text-gray-500 dark:text-slate-500 hover:bg-gray-200 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-white p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors cursor-pointer flex-shrink-0"
+                    >
+                        <IconX className="w-5 h-5" />
+                    </button>
                 </div>
+
+                {/* CONTENT */}
                 <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-3 hide-scrollbar min-w-0 w-full">
-                    {dayRes.length === 0 && (
-                        <p className="text-center text-sm text-gray-500 dark:text-slate-500 py-10 w-full truncate">No events for this date.</p>
-                    )}
-                    
-                    {(dayRes ?? []).sort((a,b) => a.startTime.localeCompare(b.startTime)).map((res: Reservation) => {
-                        const venue = (venues ?? []).find((v:Venue) => v.id === res.venueId);
-                        const isPending = res.status === 'Pending';
+
+                    {/* BLOCKED VENUES */}
+                    {dayBlocks.map((block: Block) => {
+                        const venue = (venues ?? []).find(
+                            (v: Venue) =>
+                                String(v.id) === String(block.venueId)
+                        );
 
                         return (
-                            <button 
-                                key={res.id}
-                                onClick={() => {
- onClose(); setSelectedRes(res); 
-}}
-                                className={cn(
-                                    "w-full text-left p-4 rounded-xl border transition-all cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 min-w-0",
-                                    isPending ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/50" : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/50"
-                                )}
+                            <div
+                                key={`block-${block.venueId}-${block.date}`}
+                                className="w-full text-left p-4 rounded-xl border bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/50 min-w-0"
                             >
-                                <div className="flex justify-between items-start mb-2 gap-2 min-w-0 w-full">
-                                    <h3 className={cn("font-bold text-sm truncate flex-1 min-w-0", isPending ? "text-amber-900 dark:text-amber-100" : "text-rose-900 dark:text-rose-100")}>{res.eventName}</h3>
-                                    <span className={cn("text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-sm flex-shrink-0", isPending ? "bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300" : "bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300")}>{res.status}</span>
+                                <div className="flex items-center gap-2 mb-3">
+                                    <IconBan className="w-5 h-5 text-rose-600 dark:text-rose-400 flex-shrink-0" />
+
+                                    <span className="text-xs font-bold uppercase tracking-widest text-rose-700 dark:text-rose-300">
+                                        Unavailable
+                                    </span>
                                 </div>
-                                <div className="flex flex-col gap-1.5 mt-2">
-                                    <div className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 min-w-0 w-full">
-                                        <IconMapPin className="w-3.5 h-3.5 flex-shrink-0" /> <span className="truncate flex-1">{venue?.name}</span>
+
+                                <div className="flex flex-col gap-2">
+                                    <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+                                        <IconMapPin className="w-4 h-4 flex-shrink-0" />
+                                        <span className="truncate">
+                                            {venue?.name ?? 'Venue'}
+                                        </span>
                                     </div>
-                                    <div className="flex items-center gap-1.5 text-xs font-mono text-gray-500 dark:text-slate-500 min-w-0 w-full">
-                                        <IconClock className="w-3.5 h-3.5 flex-shrink-0" /> <span className="truncate flex-1">{res.startTime} - {res.endTime}</span>
+
+                                    <div>
+                                        <p className="text-[10px] uppercase tracking-widest font-bold text-gray-500 dark:text-slate-500 mb-1">
+                                            Reason
+                                        </p>
+
+                                        <p className="text-sm text-gray-700 dark:text-slate-300">
+                                            {block.reason || 'This venue is unavailable on this date.'}
+                                        </p>
                                     </div>
                                 </div>
-                            </button>
+                            </div>
                         );
                     })}
+
+                    {/* RESERVATIONS */}
+                    {(dayRes ?? [])
+                        .sort((a, b) =>
+                            a.startTime.localeCompare(b.startTime)
+                        )
+                        .map((res: Reservation) => {
+                            const venue = (venues ?? []).find(
+                                (v: Venue) =>
+                                    String(v.id) === String(res.venueId)
+                            );
+
+                            const isPending = res.status === 'Pending';
+
+                            return (
+                                <button
+                                    key={`${res.venueId}-${res.date}-${res.startTime}-${res.endTime}-${res.status}`}
+                                    onClick={() => {
+                                        setSelectedRes(res);
+                                    }}
+                                    className={cn(
+                                        "w-full text-left p-4 rounded-xl border transition-all cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 min-w-0",
+                                        isPending
+                                            ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/50"
+                                            : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/50"
+                                    )}
+                                >
+                                    <div className="flex justify-between items-start mb-2 gap-2 min-w-0 w-full">
+                                        <h3
+                                            className={cn(
+                                                "font-bold text-sm truncate flex-1 min-w-0",
+                                                isPending
+                                                    ? "text-amber-900 dark:text-amber-100"
+                                                    : "text-rose-900 dark:text-rose-100"
+                                            )}
+                                        >
+                                            Reservation
+                                        </h3>
+
+                                        <span
+                                            className={cn(
+                                                "text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-sm flex-shrink-0",
+                                                isPending
+                                                    ? "bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300"
+                                                    : "bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300"
+                                            )}
+                                        >
+                                            {res.status}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex flex-col gap-1.5 mt-2">
+                                        <div className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400 min-w-0 w-full">
+                                            <IconMapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                                            <span className="truncate flex-1">
+                                                {venue?.name ?? 'Venue'}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 text-xs font-mono text-gray-500 dark:text-slate-500 min-w-0 w-full">
+                                            <IconClock className="w-3.5 h-3.5 flex-shrink-0" />
+                                            <span className="truncate flex-1">
+                                                {res.startTime} - {res.endTime}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </button>
+                            );
+                        })}
+
+                    {dayRes.length === 0 && dayBlocks.length === 0 && (
+                        <p className="text-center text-sm text-gray-500 dark:text-slate-500 py-10 w-full">
+                            No events for this date.
+                        </p>
+                    )}
                 </div>
             </div>
         </div>
     );
 }
 
-function ReservationDetailModal({ res, onClose }: { res:Reservation, onClose:()=>void }) {
+function ReservationDetailModal({ res, onClose }: { res: Reservation, onClose: () => void }) {
     const { venues } = useCalendar();
-    const venue = (venues ?? []).find((v:Venue) => v.id === res.venueId);
+    const venue = (venues ?? []).find((v: Venue) => v.id === res.venueId);
 
     return (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/40 dark:bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
             <div className="bg-white dark:bg-[#0F172A] border sm:border-gray-200 dark:border-slate-700 rounded-2xl w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-md shadow-2xl overflow-hidden flex flex-col mt-auto sm:mt-0 min-w-0">
                 <div className={cn("p-5 sm:p-6 relative flex-shrink-0 min-w-0", res.status === 'Pending' ? "bg-amber-100 dark:bg-amber-950/50" : "bg-rose-100 dark:bg-rose-950/50")}>
-                    <button onClick={onClose} className="absolute top-4 right-4 text-gray-500 dark:text-white/50 hover:bg-white/40 dark:hover:bg-black/20 hover:text-gray-900 dark:hover:text-white p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full cursor-pointer transition-colors flex-shrink-0"><IconX className="w-4 h-4"/></button>
+                    <button onClick={onClose} className="absolute top-4 right-4 text-gray-500 dark:text-white/50 hover:bg-white/40 dark:hover:bg-black/20 hover:text-gray-900 dark:hover:text-white p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full cursor-pointer transition-colors flex-shrink-0"><IconX className="w-4 h-4" /></button>
                     <span className="bg-black/10 dark:bg-black/30 text-gray-800 dark:text-white px-2 py-1 rounded text-[9px] font-bold uppercase tracking-widest mb-3 inline-block">{res.status}</span>
-                    <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1 leading-tight pr-10 truncate w-full">{res.eventName}</h2>
-                    <p className="text-gray-700 dark:text-white/70 text-xs flex items-center gap-1.5 font-mono mt-2 min-w-0"><IconCalendar className="w-3.5 h-3.5 flex-shrink-0"/> <span className="truncate">{res.date} • {res.startTime} - {res.endTime}</span></p>
+                    <p className="text-gray-700 dark:text-white/70 text-xs flex items-center gap-1.5 font-mono mt-2 min-w-0"><IconCalendar className="w-3.5 h-3.5 flex-shrink-0" /> <span className="truncate">{res.date} • {res.startTime} - {res.endTime}</span></p>
                 </div>
                 <div className="p-4 sm:p-6 flex flex-col flex-1 overflow-hidden min-w-0">
                     <div className="grid grid-cols-1 gap-3 sm:gap-4 mb-4 sm:mb-8 overflow-y-auto flex-1 hide-scrollbar min-w-0">

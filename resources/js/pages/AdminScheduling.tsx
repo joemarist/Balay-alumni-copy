@@ -1,5 +1,6 @@
-import { Head } from '@inertiajs/react';
-import React, { useState, useMemo, createContext, useContext} from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
+import React, { useState, useMemo, createContext, useContext, useEffect } from 'react';
+
 
 // ─── INLINE SVG ICONS ───────────────────────────────────────────────────────
 const IconCalendar = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>;
@@ -22,9 +23,36 @@ const IconMenu = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/20
 type ViewMode = 'week' | 'month';
 type StatusType = 'Booked' | 'Pending' | 'Blocked';
 
-interface Venue { id: string; name: string; capacity: number; tags: string[]; enabled: boolean; }
-interface Reservation { id: string; venueId: string; date: string; startTime: string; endTime: string; status: 'Booked' | 'Pending'; eventName: string; clientName: string; amount: number; paid: boolean; }
-interface Block { id: string; venueId: string; date: string; reason: string; }
+interface Venue {
+    id: number;
+    name: string;
+    minimum_capacity_pax: number;
+    maximum_capacity_pax: number;
+    available: boolean;
+    category: string;
+    rate: string | number;
+}
+interface Reservation {
+    id: number;
+    venueId: number;
+    venueName: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    status: 'Booked' | 'Pending';
+    eventName: string;
+    clientName: string;
+    guestCount: number;
+    amount: number;
+    payment_status: 'unpaid' | 'pending' | 'confirmed' | 'rejected';
+    payment_proof: string | null;
+}
+interface Block {
+    id: number;
+    venueId: number;
+    date: string;
+    reason: string;
+}
 interface AuditLog { id: string; timestamp: string; user: string; action: string; details: string; }
 interface ToastMessage { id: number; message: string; type: 'success' | 'error' | 'info'; }
 
@@ -39,76 +67,108 @@ const formatDateStr = (d: Date) => {
 
 const getShortVenueName = (name: string) => {
     if (name.includes('Function Hall')) {
-return 'Function Hall';
-}
+        return 'Function Hall';
+    }
 
     if (name.includes('Conference Room')) {
-return 'Conference Room';
-}
+        return 'Conference Room';
+    }
 
     if (name.includes('Whole Area')) {
-return 'Whole Area';
-}
+        return 'Whole Area';
+    }
 
     return name;
 };
 
-// ─── MOCK DATA ──────────────────────────────────────────────────────────────
-const MOCK_VENUES: Venue[] = [
-    { id: 'v1', name: 'Balay Alumni Function Hall', capacity: 100, tags: ['Hall', 'AC'], enabled: true },
-    { id: 'v2', name: 'Balay Cafe Conference Room', capacity: 20, tags: ['Meeting', 'AC'], enabled: true },
-    { id: 'v3', name: 'Whole Area of Balay Alumni', capacity: 200, tags: ['Outdoor', 'Event'], enabled: true },
-];
 
-const MOCK_RESERVATIONS: Reservation[] = [
-    { id: 'r1', venueId: 'v1', date: '2026-09-07', startTime: '08:00', endTime: '10:00', status: 'Booked', eventName: 'Corporate Summit', clientName: 'Tech Corp', amount: 15000, paid: true },
-    { id: 'r2', venueId: 'v2', date: '2026-09-07', startTime: '10:30', endTime: '12:00', status: 'Booked', eventName: 'Board Meeting', clientName: 'Acme Inc', amount: 3000, paid: true },
-    { id: 'r3', venueId: 'v1', date: '2026-09-07', startTime: '13:00', endTime: '15:00', status: 'Pending', eventName: 'Client Presentation', clientName: 'Global Co', amount: 5000, paid: false },
-    { id: 'r4', venueId: 'v2', date: '2026-09-07', startTime: '15:30', endTime: '17:00', status: 'Pending', eventName: 'Team Meeting', clientName: 'Internal', amount: 0, paid: true },
-    { id: 'r5', venueId: 'v3', date: '2026-09-07', startTime: '18:00', endTime: '22:00', status: 'Booked', eventName: 'Company Anniversary', clientName: 'Tech Corp', amount: 30000, paid: true },
-    { id: 'r6', venueId: 'v1', date: '2026-09-08', startTime: '09:00', endTime: '11:00', status: 'Booked', eventName: 'Workshop', clientName: 'EduGroup', amount: 8000, paid: true },
-    { id: 'r7', venueId: 'v2', date: '2026-09-08', startTime: '14:00', endTime: '16:00', status: 'Pending', eventName: 'Consultation', clientName: 'Private', amount: 2000, paid: false },
-    { id: 'r8', venueId: 'v1', date: '2026-09-09', startTime: '10:00', endTime: '12:00', status: 'Booked', eventName: 'Product Launch', clientName: 'StartupX', amount: 12000, paid: true },
-    { id: 'r9', venueId: 'v2', date: '2026-09-09', startTime: '10:00', endTime: '12:00', status: 'Booked', eventName: 'Interviews', clientName: 'HR Dept', amount: 0, paid: true },
-    { id: 'r10', venueId: 'v3', date: '2026-09-09', startTime: '18:00', endTime: '23:00', status: 'Pending', eventName: 'Alumni Mixer', clientName: 'Assoc', amount: 25000, paid: false },
-    { id: 'r11', venueId: 'v1', date: '2026-09-10', startTime: '08:00', endTime: '10:00', status: 'Booked', eventName: 'Morning Seminar', clientName: 'Gov', amount: 10000, paid: true },
-    { id: 'r12', venueId: 'v1', date: '2026-09-10', startTime: '11:00', endTime: '13:00', status: 'Booked', eventName: 'Client Meeting', clientName: 'Gov', amount: 5000, paid: true },
-    { id: 'r13', venueId: 'v1', date: '2026-09-10', startTime: '14:00', endTime: '17:00', status: 'Booked', eventName: 'Training Workshop', clientName: 'Gov', amount: 15000, paid: true },
-    { id: 'r14', venueId: 'v3', date: '2026-09-11', startTime: '16:00', endTime: '20:00', status: 'Booked', eventName: 'Wedding Prep', clientName: 'Couple', amount: 10000, paid: true },
-    { id: 'r15', venueId: 'v1', date: '2026-09-11', startTime: '18:00', endTime: '22:00', status: 'Pending', eventName: 'Rehearsal Dinner', clientName: 'Couple', amount: 12000, paid: false },
-    { id: 'r16', venueId: 'v1', date: '2026-09-13', startTime: '09:00', endTime: '15:00', status: 'Booked', eventName: 'Sunday Service', clientName: 'Church', amount: 8000, paid: true },
-    { id: 'r17', venueId: 'v2', date: '2026-09-13', startTime: '10:00', endTime: '12:00', status: 'Pending', eventName: 'Committee Meeting', clientName: 'Church', amount: 0, paid: false },
-];
-
-const MOCK_BLOCKS: Block[] = [
-    { id: 'b1', venueId: 'v3', date: '2026-09-08', reason: 'Maintenance' },
-    { id: 'b2', venueId: 'v2', date: '2026-09-12', reason: 'Deep Cleaning' },
-];
 
 // ─── CONTEXT ────────────────────────────────────────────────────────────────
 const SchedulingContext = createContext<any>(null);
-function useScheduling() {
- return useContext(SchedulingContext); 
-}
 
+function useScheduling() {
+    const context = useContext(SchedulingContext);
+
+    if (!context) {
+        throw new Error(
+            'useScheduling must be used inside SchedulingContext.Provider'
+        );
+    }
+
+    return context;
+}
 // ─── MAIN COMPONENT ─────────────────────────────────────────────────────────
 export default function Scheduling() {
-    const [venues, setVenues] = useState<Venue[]>(MOCK_VENUES);
-    const [reservations, setReservations] = useState<Reservation[]>(MOCK_RESERVATIONS);
-    const [blocks, setBlocks] = useState<Block[]>(MOCK_BLOCKS);
+    const {
+        venues: backendVenues,
+        reservations: backendReservations,
+        blocks: backendBlocks,
+    } = usePage<{
+        venues: Venue[];
+        reservations: any[];
+        blocks: any[];
+    }>().props;
+
+    const mappedReservations: Reservation[] = (
+        backendReservations ?? []
+    )
+        .filter((reservation: any) =>
+            ['pending', 'approved'].includes(reservation.status)
+        )
+        .map((reservation: any) => ({
+            id: reservation.id,
+            venueId: reservation.venue_id,
+            venueName: reservation.venue?.name ?? 'Unknown Venue',
+            date: String(reservation.event_date).slice(0, 10),
+            startTime: String(reservation.start_time).slice(0, 5),
+            endTime: String(reservation.end_time).slice(0, 5),
+            status:
+                reservation.status === 'approved'
+                    ? 'Booked'
+                    : 'Pending',
+            eventName: reservation.event_type,
+            clientName: reservation.user?.name ?? 'Unknown Client',
+            guestCount: Number(reservation.guest_count ?? 0),
+            amount: Number(reservation.total_amount ?? 0),
+            payment_status: reservation.payment_status,
+            payment_proof: reservation.payment_proof ?? null,
+        }));
+
+    const mappedBlocks: Block[] = (backendBlocks ?? []).map(
+        (block: any) => ({
+            id: block.id,
+            venueId: block.venue_id,
+            date: String(block.block_date).slice(0, 10),
+            reason: block.reason ?? 'Blocked',
+        })
+    );
+
+    const [venues, setVenues] = useState<Venue[]>(backendVenues ?? []);
+    const [reservations, setReservations] = useState<Reservation[]>(
+        mappedReservations
+    );
+    useEffect(() => {
+        setReservations(mappedReservations);
+    }, [backendReservations]);
+    const [blocks, setBlocks] = useState<Block[]>(mappedBlocks);
+    useEffect(() => {
+        setBlocks(mappedBlocks);
+    }, [backendBlocks]);
     const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
-    const [currentDate, setCurrentDate] = useState(new Date('2026-09-07T00:00:00'));
+    const [currentDate, setCurrentDate] = useState(new Date());
     const [viewMode, setViewMode] = useState<ViewMode>('week');
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState<StatusType | 'All'>('All');
     const [toasts, setToasts] = useState<ToastMessage[]>([]);
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-    const [selectedMobileDate, setSelectedMobileDate] = useState<string>(formatDateStr(new Date('2026-09-07')));
+    const [selectedMobileDate, setSelectedMobileDate] = useState(
+        formatDateStr(new Date())
+    );
     const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
-    const [selectedDayDetails, setSelectedDayDetails] = useState<{ dateStr: string, venueId?: string } | null>(null);
-    const [quickAddData, setQuickAddData] = useState<{ venueId: string | null, date: string } | null>(null);
+    const [selectedDayDetails, setSelectedDayDetails] = useState<{ dateStr: string, venueId?: number } | null>(null);
+    const [quickAddData, setQuickAddData] = useState<{ venueId: number | null, date: string } | null>(null);
     const [showBlockModal, setShowBlockModal] = useState(false);
     const [showAuditModal, setShowAuditModal] = useState(false);
     const [showAddVenueModal, setShowAddVenueModal] = useState(false);
@@ -184,16 +244,41 @@ export default function Scheduling() {
         }
     };
 
-    const toggleVenue = (id: string) => {
-        setVenues(prev => (prev ?? []).map(v => {
-            if (v.id === id) {
-                logAudit(v.enabled ? 'Disabled Venue' : 'Enabled Venue', v.name);
+    const toggleVenue = (id: number) => {
+        const venue = (venues ?? []).find(v => v.id === id);
 
-                return { ...v, enabled: !v.enabled };
-            }
+        if (!venue) {
+            showToast('Venue not found.', 'error');
+            return;
+        }
 
-            return v;
-        }));
+        router.patch(`/venues/${id}/availability`, {}, {
+            preserveScroll: true,
+
+            onSuccess: () => {
+                setVenues(prev =>
+                    (prev ?? []).map(v =>
+                        v.id === id
+                            ? { ...v, available: !v.available }
+                            : v
+                    )
+                );
+
+                logAudit(
+                    venue.available ? 'Unavailable Venue' : 'Available Venue',
+                    venue.name
+                );
+
+                showToast('Venue availability updated successfully.');
+            },
+
+            onError: () => {
+                showToast(
+                    'Failed to update venue availability. Please try again.',
+                    'error'
+                );
+            },
+        });
     };
 
     // Pre-group data by date to optimize rendering
@@ -201,8 +286,8 @@ export default function Scheduling() {
         const map = new Map<string, Reservation[]>();
         reservations.forEach(r => {
             if (!map.has(r.date)) {
-map.set(r.date, []);
-}
+                map.set(r.date, []);
+            }
 
             map.get(r.date)!.push(r);
         });
@@ -214,8 +299,8 @@ map.set(r.date, []);
         const map = new Map<string, Block[]>();
         blocks.forEach(b => {
             if (!map.has(b.date)) {
-map.set(b.date, []);
-}
+                map.set(b.date, []);
+            }
 
             map.get(b.date)!.push(b);
         });
@@ -223,44 +308,96 @@ map.set(b.date, []);
         return map;
     }, [blocks]);
 
-    const handleCellToggle = (venueId: string, dateStr: string) => {
-        const venue = (venues ?? []).find(v => v.id === venueId);
+    const handleCellToggle = (venueId: number, dateStr: string) => {
+        const venue = (venues ?? []).find(
+            (v: Venue) => v.id === venueId
+        );
 
-        if (!venue?.enabled) {
-return showToast('Venue is disabled for bookings.', 'error');
-}
+        if (!venue) {
+            return;
+        }
 
-        const isBooked = (reservationsByDate.get(dateStr) ?? []).find(r => r.venueId === venueId);
+        if (!venue.available) {
+            showToast(
+                'This venue is currently unavailable.',
+                'error'
+            );
+            return;
+        }
 
-        if (isBooked) {
-return showToast('Cannot block a date with active reservations.', 'error');
-}
-
-        const existingBlock = (blocksByDate.get(dateStr) ?? []).find(b => b.venueId === venueId);
+        const existingBlock = blocks.find(
+            (block: Block) =>
+                block.venueId === venueId &&
+                block.date === dateStr
+        );
 
         if (existingBlock) {
-            setBlocks(prev => (prev ?? []).filter(b => b.id !== existingBlock.id));
-            logAudit('Unblocked Date', `${venue.name} on ${dateStr}`);
-            showToast('Date unblocked successfully.', 'success');
-        } else {
-            const newBlock: Block = { id: Math.random().toString(), venueId, date: dateStr, reason: 'Quick Block' };
-            setBlocks(prev => [...(prev ?? []), newBlock]);
-            logAudit('Blocked Date', `${venue.name} on ${dateStr}`);
-            showToast('Date blocked successfully.', 'success');
+            router.delete(
+                `/admin-scheduling/blocks/${existingBlock.id}`,
+                {
+                    preserveScroll: true,
+
+                    onSuccess: () => {
+                        setBlocks(prev =>
+                            prev.filter(
+                                block => block.id !== existingBlock.id
+                            )
+                        );
+
+                        logAudit(
+                            'Unblocked Venue Date',
+                            `${venue.name} — ${dateStr}`
+                        );
+
+                        showToast(
+                            'Venue date unblocked successfully.',
+                            'success'
+                        );
+                    },
+
+                    onError: () => {
+                        showToast(
+                            'Unable to unblock this venue date.',
+                            'error'
+                        );
+                    },
+                }
+            );
+
+            return;
         }
+
+        const hasReservation = (
+            reservationsByDate.get(dateStr) ?? []
+        ).some(
+            (reservation: Reservation) =>
+                reservation.venueId === venueId
+        );
+
+        if (hasReservation) {
+            showToast(
+                'This date already has a reservation and cannot be blocked.',
+                'error'
+            );
+            return;
+        }
+        setQuickAddData({
+            venueId,
+            date: dateStr,
+        });
     };
 
-    const hasConflict = (venueId: string, date: string, start: string, end: string, excludeId?: string) => {
+    const hasConflict = (venueId: number, date: string, start: string, end: string, excludeId?: number) => {
         const dayRes = reservationsByDate.get(date) ?? [];
 
         return dayRes.some(r => {
             if (r.venueId !== venueId) {
-return false;
-}
+                return false;
+            }
 
             if (excludeId && r.id === excludeId) {
-return false;
-}
+                return false;
+            }
 
             return start < r.endTime && r.startTime < end;
         });
@@ -402,8 +539,6 @@ return false;
     );
 }
 
-// ─── REUSABLE SCROLL CONTAINER WITH FADE EDGES ──────────────────────────────
-
 
 // ─── SUB-COMPONENTS ─────────────────────────────────────────────────────────
 
@@ -435,25 +570,19 @@ function SidebarContent({ onAddVenue }: { onAddVenue: () => void }) {
                             <div className="min-w-0 flex-1 w-full">
                                 <h3 className="font-bold text-sm text-gray-900 dark:text-slate-200 leading-tight truncate w-full">{venue.name}</h3>
                                 <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 font-medium truncate w-full">
-                                    <IconUsers className="w-3.5 h-3.5 flex-shrink-0" /> <span className="truncate">{venue.capacity} pax max</span>
+                                    <IconUsers className="w-3.5 h-3.5 flex-shrink-0" /> <span className="truncate">{venue.minimum_capacity_pax}–{venue.maximum_capacity_pax} PAX</span>
                                 </p>
                             </div>
                             <button
                                 onClick={(e) => {
- e.stopPropagation(); toggleVenue(venue.id); 
-}}
-                                className={cn("relative inline-flex min-h-[24px] w-10 items-center rounded-full transition-all duration-200 ease-in-out focus:outline-none flex-shrink-0 shadow-inner", venue.enabled ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-gray-300 dark:bg-slate-700')}
+                                    e.stopPropagation(); toggleVenue(venue.id);
+                                }}
+                                className={cn("relative inline-flex min-h-[24px] w-10 items-center rounded-full transition-all duration-200 ease-in-out focus:outline-none flex-shrink-0 shadow-inner", venue.available ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-gray-300 dark:bg-slate-700')}
                             >
-                                <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white transition-all duration-200 shadow-sm", venue.enabled ? 'translate-x-5' : 'translate-x-1')} />
+                                <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white transition-all duration-200 shadow-sm", venue.available ? 'translate-x-5' : 'translate-x-1')} />
                             </button>
                         </div>
-                        <div className="flex gap-1.5 flex-wrap mt-1 min-w-0">
-                            {(venue.tags ?? []).map((tag: string) => (
-                                <span key={tag} className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-[9px] font-bold tracking-wider uppercase text-gray-500 dark:text-slate-400 truncate max-w-full">
-                                    {tag}
-                                </span>
-                            ))}
-                        </div>
+
                     </div>
                 ))}
             </div>
@@ -546,7 +675,7 @@ function DesktopWeekGrid() {
                         <div className="bg-white dark:bg-[#0F172A] p-2 lg:p-4 group-hover:bg-gray-50 dark:group-hover:bg-slate-800/50 transition-colors flex flex-col justify-start overflow-hidden min-w-0">
                             <p className="font-bold text-gray-900 dark:text-slate-200 text-xs lg:text-sm leading-snug truncate w-full" title={venue.name}>{getShortVenueName(venue.name)}</p>
                             <p className="text-[9px] lg:text-[10px] mt-1 font-semibold uppercase tracking-widest truncate w-full">
-                                {!venue.enabled ? <span className="text-red-500">Disabled</span> : <span className="text-gray-500 dark:text-slate-500">{venue.capacity} Pax</span>}
+                                {!venue.available ? <span className="text-red-500">Disabled</span> : <span className="text-gray-500 dark:text-slate-500">{venue.minimum_capacity_pax}–{venue.maximum_capacity_pax} PAX</span>}
                             </p>
                         </div>
 
@@ -554,7 +683,7 @@ function DesktopWeekGrid() {
                             const dateStr = formatDateStr(date);
                             const dayRes = (reservationsByDate.get(dateStr) ?? []).filter((r: Reservation) => r.venueId === venue.id);
                             const isBlocked = (blocksByDate.get(dateStr) ?? []).some((b: Block) => b.venueId === venue.id);
-                            const isDisabled = !venue.enabled;
+                            const isDisabled = !venue.available;
 
                             let isDimmed = false;
                             let isHighlighted = false;
@@ -689,8 +818,8 @@ function DesktopMonthGrid() {
                             key={idx}
                             onClick={() => {
                                 if (!dateObj.isCurrentMonth) {
-return;
-}
+                                    return;
+                                }
 
                                 if (dayRes.length > 0 || dayBlocks.length > 0) {
                                     setSelectedDayDetails({ dateStr });
@@ -861,14 +990,14 @@ function MobileAgenda() {
                 {(venues ?? []).map((venue: Venue) => {
                     const venueRes = selectedRes.filter((r: Reservation) => r.venueId === venue.id);
                     const isBlocked = selectedBlocks.some((b: Block) => b.venueId === venue.id);
-                    const isDisabled = !venue.enabled;
+                    const isDisabled = !venue.available;
 
                     return (
                         <div key={venue.id} className="bg-white dark:bg-[#0F172A] rounded-2xl border border-gray-200 dark:border-slate-700 p-4 flex flex-col min-w-0 w-full mb-4 shadow-sm">
                             <div className="border-b border-gray-100 dark:border-slate-800 pb-3 mb-3 flex justify-between items-start min-w-0 w-full">
                                 <div className="min-w-0 flex-1 pr-4">
                                     <h3 className="font-bold text-gray-900 dark:text-slate-200 text-sm leading-tight truncate w-full">{venue.name}</h3>
-                                    <p className="text-[10px] text-gray-500 dark:text-slate-400 mt-1 uppercase tracking-widest truncate w-full">{venue.capacity} PAX MAX</p>
+                                    <p className="text-[10px] text-gray-500 dark:text-slate-400 mt-1 uppercase tracking-widest truncate w-full">{venue.minimum_capacity_pax}–{venue.maximum_capacity_pax} PAX</p>
                                 </div>
                                 {isDisabled && <span className="bg-gray-100 dark:bg-slate-900 text-red-600 dark:text-red-500 border border-red-200 dark:border-red-900/30 text-[10px] font-bold px-2 py-1 rounded flex-shrink-0">DISABLED</span>}
                             </div>
@@ -930,7 +1059,7 @@ function MobileAgenda() {
 
 // ─── MODALS ─────────────────────────────────────────────────────────────────
 
-function DayReservationsModal({ dateStr, venueId, onClose }: { dateStr: string, venueId?: string, onClose: () => void }) {
+function DayReservationsModal({ dateStr, venueId, onClose }: { dateStr: string, venueId?: number, onClose: () => void }) {
     const { reservationsByDate, blocksByDate, venues, setSelectedRes, handleCellToggle } = useScheduling();
 
     const dayRes = (reservationsByDate.get(dateStr) ?? []).filter((r: Reservation) => !venueId || r.venueId === venueId);
@@ -964,8 +1093,8 @@ function DayReservationsModal({ dateStr, venueId, onClose }: { dateStr: string, 
                             <button
                                 key={res.id}
                                 onClick={() => {
- onClose(); setSelectedRes(res); 
-}}
+                                    onClose(); setSelectedRes(res);
+                                }}
                                 className={cn(
                                     "w-full text-left p-4 rounded-xl border transition-all cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 min-w-0",
                                     isPending ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/50" : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/50"
@@ -994,8 +1123,8 @@ function DayReservationsModal({ dateStr, venueId, onClose }: { dateStr: string, 
                             <button
                                 key={block.id}
                                 onClick={() => {
- onClose(); handleCellToggle(block.venueId, dateStr); 
-}}
+                                    onClose(); handleCellToggle(block.venueId, dateStr);
+                                }}
                                 className="w-full text-left p-4 rounded-xl border-2 border-dashed bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 flex flex-col gap-2 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors cursor-pointer min-w-0"
                             >
                                 <div className="flex justify-between items-start min-w-0 w-full">
@@ -1023,19 +1152,21 @@ function AddVenueModal({ onClose }: { onClose: () => void }) {
 
     const submit = () => {
         if (!form.name.trim() || !form.pax.trim()) {
-return setErr('Name and Max Pax are required.');
-}
+            return setErr('Name and Max Pax are required.');
+        }
 
         if (isNaN(Number(form.pax))) {
-return setErr('Max Pax must be a number.');
-}
+            return setErr('Max Pax must be a number.');
+        }
 
         const newVenue: Venue = {
-            id: 'v' + Date.now(),
+            id: Date.now(),
             name: form.name.trim(),
-            capacity: Number(form.pax),
-            tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
-            enabled: form.enabled
+            minimum_capacity_pax: Number(form.pax),
+            maximum_capacity_pax: Number(form.pax),
+            available: form.enabled,
+            category: 'Other',
+            rate: 0,
         };
         setVenues((prev: Venue[]) => [...(prev ?? []), newVenue]);
         logAudit('Added Venue', newVenue.name);
@@ -1074,13 +1205,14 @@ return setErr('Max Pax must be a number.');
     );
 }
 
-function QuickAddModal({ data, onClose }: { data: { venueId: string | null, date: string }, onClose: () => void }) {
+function QuickAddModal({ data, onClose }: { data: { venueId: number | null, date: string }, onClose: () => void }) {
     const { setReservations, showToast, logAudit, venues, hasConflict } = useScheduling();
 
     const [form, setForm] = useState({
-        venueId: data.venueId || ((venues ?? []).filter((v: Venue) => v.enabled)[0]?.id || ''),
+        venueId: data.venueId || ((venues ?? []).filter((v: Venue) => v.available)[0]?.id || ''),
         eventName: '',
         clientName: 'Walk-in Client',
+        guestCount: 1,
         startTime: '09:00',
         endTime: '10:00',
         status: 'Pending' as 'Booked' | 'Pending',
@@ -1090,32 +1222,84 @@ function QuickAddModal({ data, onClose }: { data: { venueId: string | null, date
     const [err, setErr] = useState('');
 
     const save = () => {
-        if (!form.eventName.trim() || !form.venueId) {
-return setErr('Event name and venue are required.');
-}
-
-        if (form.endTime <= form.startTime) {
-return setErr('End time must be after start time.');
-}
-
-        if (hasConflict(form.venueId, data.date, form.startTime, form.endTime)) {
-            return setErr('This time slot conflicts with an existing reservation.');
+        if (
+            !form.venueId ||
+            !form.eventName.trim() ||
+            !form.clientName.trim() ||
+            !form.guestCount ||
+            !form.startTime ||
+            !form.endTime
+        ) {
+            return showToast(
+                'Fill all required fields.',
+                'error'
+            );
         }
 
-        const newRes: Reservation = {
-            id: 'r' + Date.now(),
-            date: data.date,
-            ...form
-        };
-        setReservations((prev: Reservation[]) => [...(prev ?? []), newRes]);
-        logAudit('Quick Added Reservation', form.eventName);
-        showToast('Reservation created successfully.', 'success');
-        onClose();
+        if (form.endTime <= form.startTime) {
+            return showToast(
+                'End time must be after start time.',
+                'error'
+            );
+        }
+
+        router.post(
+            '/admin-scheduling/quick-add',
+            {
+                venue_id: Number(form.venueId),
+                event_type: form.eventName.trim(),
+                client_name: form.clientName.trim(),
+                guest_count: Number(form.guestCount),
+                event_date: data.date,
+                start_time: form.startTime,
+                end_time: form.endTime,
+                status:
+                    form.status === 'Booked'
+                        ? 'approved'
+                        : 'pending',
+            },
+            {
+                preserveScroll: true,
+
+                onSuccess: () => {
+                    logAudit(
+                        'Quick Added Reservation',
+                        `${form.eventName} — ${data.date}`
+                    );
+
+                    showToast(
+                        'Reservation added successfully.',
+                        'success'
+                    );
+
+                    router.reload({
+                        only: ['reservations'],
+                        onSuccess: () => {
+                            onClose();
+                        },
+                    });
+                },
+
+                onError: (errors) => {
+                    const firstError = Object.values(errors)[0];
+
+                    showToast(
+                        Array.isArray(firstError)
+                            ? firstError[0]
+                            : String(
+                                firstError ??
+                                'Unable to add reservation.'
+                            ),
+                        'error'
+                    );
+                },
+            }
+        );
     };
 
     return (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/40 dark:bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-            <div className="bg-white dark:bg-[#0F172A] border sm:border-gray-200 dark:border-slate-800 rounded-2xl w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-md shadow-2xl p-4 sm:p-6 flex flex-col mt-auto sm:mt-0 min-w-0">
+            <div className="bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-slate-800 rounded-2xl w-full max-w-md max-h-[90vh] shadow-2xl p-4 sm:p-6 flex flex-col min-w-0">
                 <div className="flex justify-between items-center mb-6 min-w-0">
                     <div className="min-w-0 flex-1 pr-2">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white truncate">Quick Add</h2>
@@ -1129,7 +1313,7 @@ return setErr('End time must be after start time.');
                         <div>
                             <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">Select Venue</label>
                             <select value={form.venueId} onChange={e => setForm(f => ({ ...f, venueId: e.target.value }))} className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none">
-                                {(venues ?? []).filter((v: Venue) => v.enabled).map((v: Venue) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                {(venues ?? []).filter((v: Venue) => v.available).map((v: Venue) => <option key={v.id} value={v.id}>{v.name}</option>)}
                             </select>
                         </div>
                     )}
@@ -1148,26 +1332,72 @@ return setErr('End time must be after start time.');
                         </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3 min-w-0">
+                        {/* Status */}
                         <div>
-                            <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">Status</label>
-                            <select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as 'Booked' | 'Pending' }))} className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none">
+                            <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">
+                                Status
+                            </label>
+
+                            <select
+                                value={form.status}
+                                onChange={e =>
+                                    setForm(f => ({
+                                        ...f,
+                                        status: e.target.value as 'Booked' | 'Pending'
+                                    }))
+                                }
+                                className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                            >
                                 <option value="Pending">Pending</option>
                                 <option value="Booked">Confirmed</option>
                             </select>
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">Client Name</label>
-                            <input type="text" value={form.clientName} onChange={e => setForm(f => ({ ...f, clientName: e.target.value }))} className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none" />
+                            <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">
+                                Client Name
+                            </label>
+
+                            <input
+                                type="text"
+                                value={form.clientName}
+                                onChange={e =>
+                                    setForm(f => ({
+                                        ...f,
+                                        clientName: e.target.value
+                                    }))
+                                }
+                                className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                            />
                         </div>
                     </div>
-                    {err && <p className="text-xs font-bold text-red-500 dark:text-red-400 mt-2 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl truncate">{err}</p>}
+                    <div>
+                        <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">
+                            Guest Count
+                        </label>
+
+                        <input
+                            type="number"
+                            min="1"
+                            value={form.guestCount}
+                            onChange={e =>
+                                setForm(f => ({
+                                    ...f,
+                                    guestCount: Number(e.target.value),
+                                }))
+                            }
+                            className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                        />
+                    </div>
                 </div>
+                {err && <p className="text-xs font-bold text-red-500 dark:text-red-400 mt-2 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl truncate">{err}</p>}
                 <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-slate-800 mt-auto min-w-0 w-full">
                     <button onClick={onClose} className="flex-1 sm:flex-none px-5 py-3 min-h-[44px] text-sm font-bold text-gray-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-colors truncate">Cancel</button>
                     <button onClick={save} className="flex-1 sm:flex-none px-5 py-3 min-h-[44px] text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-xl cursor-pointer transition-colors shadow-md truncate">Save</button>
                 </div>
             </div>
+
         </div>
+
     );
 }
 
@@ -1179,33 +1409,142 @@ function ReservationDetailModal({ res, onClose }: { res: Reservation, onClose: (
     const [isDeleting, setIsDeleting] = useState(false);
     const [form, setForm] = useState<Reservation>(res);
     const [err, setErr] = useState('');
-
     
+
+
     const remove = () => {
-        setReservations((prev: Reservation[]) => (prev ?? []).filter(r => r.id !== res.id));
-        logAudit('Deleted Reservation', res.eventName);
-        showToast('Reservation deleted.', 'info');
-        onClose();
+        router.delete(
+            `/admin-scheduling/reservations/${res.id}`,
+            {
+                preserveScroll: true,
+
+                onSuccess: () => {
+                    setReservations(
+                        (prev: Reservation[]) =>
+                            (prev ?? []).filter(
+                                r => r.id !== res.id
+                            )
+                    );
+
+                    logAudit(
+                        'Deleted Reservation',
+                        res.eventName
+                    );
+
+                    showToast(
+                        'Reservation deleted.',
+                        'info'
+                    );
+
+                    onClose();
+                },
+
+                onError: () => {
+                    showToast(
+                        'Unable to delete reservation.',
+                        'error'
+                    );
+                },
+            }
+        );
     };
 
     const save = () => {
+        setErr('');
+
         if (!form.eventName.trim()) {
-return setErr('Event name is required.');
-}
-
-        if (form.endTime <= form.startTime) {
-return setErr('End time must be after start time.');
-}
-
-        if (hasConflict(form.venueId, form.date, form.startTime, form.endTime, res.id)) {
-            return setErr('This time slot conflicts with another reservation.');
+            return setErr('Event name is required.');
         }
 
-        setReservations((prev: Reservation[]) => (prev ?? []).map(r => r.id === res.id ? form : r));
-        logAudit('Updated Reservation', form.eventName);
-        showToast('Reservation updated successfully.', 'success');
-        setIsEditing(false);
-        setErr('');
+        if (!form.clientName.trim()) {
+            return setErr('Client name is required.');
+        }
+
+        if (!form.guestCount || form.guestCount < 1) {
+            return setErr('Guest count must be at least 1.');
+        }
+
+        if (!form.startTime || !form.endTime) {
+            return setErr('Start and end time are required.');
+        }
+
+        if (form.endTime <= form.startTime) {
+            return setErr('End time must be after start time.');
+        }
+
+        if (
+            hasConflict(
+                form.venueId,
+                form.date,
+                form.startTime,
+                form.endTime,
+                res.id
+            )
+        ) {
+            return setErr(
+                'This time slot conflicts with another reservation.'
+            );
+        }
+
+        router.put(
+            `/admin-scheduling/reservations/${res.id}`,
+            {
+                venue_id: form.venueId,
+                event_type: form.eventName.trim(),
+                client_name: form.clientName.trim(),
+                guest_count: form.guestCount,
+                event_date: form.date,
+                start_time: form.startTime,
+                end_time: form.endTime,
+                status:
+                    form.status === 'Booked'
+                        ? 'approved'
+                        : 'pending',
+                amount: form.amount,
+            },
+            {
+                preserveScroll: true,
+
+                onSuccess: () => {
+                    setReservations(
+                        (prev: Reservation[]) =>
+                            (prev ?? []).map(r =>
+                                r.id === res.id
+                                    ? form
+                                    : r
+                            )
+                    );
+
+                    logAudit(
+                        'Updated Reservation',
+                        form.eventName
+                    );
+
+                    showToast(
+                        'Reservation updated successfully.',
+                        'success'
+                    );
+
+                    setIsEditing(false);
+                    setErr('');
+                    onClose();
+                },
+
+                onError: errors => {
+                    const firstError =
+                        Object.values(errors)[0];
+
+                    setErr(
+                        Array.isArray(firstError)
+                            ? String(firstError[0])
+                            : String(
+                                firstError ??
+                                'Unable to update reservation.'
+                            )
+                    );
+                },
+            }
+        );
     };
 
     if (isDeleting) {
@@ -1225,6 +1564,12 @@ return setErr('End time must be after start time.');
             </div>
         );
     }
+    const isAmountLocked =
+    res.payment_status === 'confirmed' ||
+    (
+        res.payment_status === 'pending' &&
+        Boolean(res.payment_proof)
+    );
 
     if (isEditing) {
         return (
@@ -1233,14 +1578,19 @@ return setErr('End time must be after start time.');
                     <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800 flex justify-between items-center bg-gray-50 dark:bg-[#1E293B] rounded-t-2xl min-w-0">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white truncate">Edit Reservation</h2>
                         <button onClick={() => {
- setIsEditing(false); setForm(res); setErr(''); 
-}} className="text-gray-500 dark:text-slate-500 hover:bg-gray-200 dark:hover:bg-slate-700 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors cursor-pointer flex-shrink-0"><IconX className="w-5 h-5" /></button>
+                            setIsEditing(false); setForm(res); setErr('');
+                        }} className="text-gray-500 dark:text-slate-500 hover:bg-gray-200 dark:hover:bg-slate-700 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors cursor-pointer flex-shrink-0"><IconX className="w-5 h-5" /></button>
                     </div>
                     <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 hide-scrollbar min-w-0 w-full">
                         <div>
                             <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">Venue</label>
-                            <select value={form.venueId} onChange={e => setForm(f => ({ ...f, venueId: e.target.value }))} className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none">
-                                {(venues ?? []).filter((v: Venue) => v.enabled || v.id === form.venueId).map((v: Venue) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                            <select value={form.venueId} onChange={e =>
+                                setForm(f => ({
+                                    ...f,
+                                    venueId: Number(e.target.value),
+                                }))
+                            } className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none">
+                                {(venues ?? []).filter((v: Venue) => v.available || v.id === form.venueId).map((v: Venue) => <option key={v.id} value={v.id}>{v.name}</option>)}
                             </select>
                         </div>
                         <div>
@@ -1272,20 +1622,73 @@ return setErr('End time must be after start time.');
                         </div>
                         <div className="grid grid-cols-2 gap-3 min-w-0">
                             <div>
-                                <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">Client</label>
-                                <input type="text" value={form.clientName} onChange={e => setForm(f => ({ ...f, clientName: e.target.value }))} className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none" />
+                                <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">
+                                    Client
+                                </label>
+
+                                <input
+                                    type="text"
+                                    value={form.clientName}
+                                    onChange={e =>
+                                        setForm(f => ({
+                                            ...f,
+                                            clientName: e.target.value,
+                                        }))
+                                    }
+                                    className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                                />
                             </div>
+
                             <div>
-                                <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">Amount (₱)</label>
-                                <input type="number" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: Number(e.target.value) }))} className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none" />
+                                <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">
+                                    Guests
+                                </label>
+
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={form.guestCount}
+                                    onChange={e =>
+                                        setForm(f => ({
+                                            ...f,
+                                            guestCount: Number(e.target.value),
+                                        }))
+                                    }
+                                    className="w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                                />
                             </div>
+                        </div>
+
+                        <div>
+                            <label className="text-xs font-bold text-gray-600 dark:text-slate-400 uppercase tracking-widest mb-1.5 block">
+                                Amount (₱)
+                            </label>
+
+                            <input
+                                type="number"
+                                min="0"
+                                value={form.amount}
+                                disabled={isAmountLocked}
+                                onChange={e =>
+                                    setForm(f => ({
+                                        ...f,
+                                        amount: Number(e.target.value),
+                                    }))
+                                }
+                                className="disabled:opacity-50 disabled:cursor-not-allowed w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl min-h-[44px] px-4 text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                            />
+                            {isAmountLocked && (
+                                <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
+                                    Amount editing is disabled while payment is pending review or has been confirmed.
+                                </p>
+                            )}
                         </div>
                         {err && <p className="text-xs font-bold text-red-500 dark:text-red-400 mt-2 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl truncate">{err}</p>}
                     </div>
                     <div className="p-4 sm:p-5 border-t border-gray-200 dark:border-slate-800 flex justify-end gap-3 mt-auto min-w-0 w-full">
                         <button onClick={() => {
- setIsEditing(false); setForm(res); setErr(''); 
-}} className="flex-1 sm:flex-none px-5 py-3 min-h-[44px] text-sm font-bold text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer transition-colors truncate">Cancel</button>
+                            setIsEditing(false); setForm(res); setErr('');
+                        }} className="flex-1 sm:flex-none px-5 py-3 min-h-[44px] text-sm font-bold text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer transition-colors truncate">Cancel</button>
                         <button onClick={save} className="flex-1 sm:flex-none px-5 py-3 min-h-[44px] text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-xl cursor-pointer transition-colors shadow-md truncate">Save Changes</button>
                     </div>
                 </div>
@@ -1317,8 +1720,28 @@ return setErr('End time must be after start time.');
                             <p className="text-sm font-bold text-gray-900 dark:text-slate-200 truncate">₱{res.amount.toLocaleString()}</p>
                         </div>
                         <div className="bg-gray-50 dark:bg-slate-900 p-3 rounded-xl border border-gray-200 dark:border-slate-800 min-w-0">
-                            <p className="text-[9px] text-gray-500 dark:text-slate-500 uppercase tracking-widest font-bold mb-1 truncate">Payment</p>
-                            <p className={cn("text-sm font-semibold truncate", res.paid ? "text-emerald-600 dark:text-emerald-500" : "text-amber-600 dark:text-amber-500")}>{res.paid ? 'Fully Paid' : 'Unpaid'}</p>
+                            <p className="text-[9px] text-gray-500 dark:text-slate-500 uppercase tracking-widest font-bold mb-1 truncate">
+                                Payment
+                            </p>
+
+                            <p
+                                className={cn(
+                                    "text-sm font-semibold truncate",
+                                    res.payment_status === 'confirmed'
+                                        ? "text-emerald-600 dark:text-emerald-500"
+                                        : res.payment_status === 'rejected'
+                                            ? "text-red-600 dark:text-red-500"
+                                            : "text-amber-600 dark:text-amber-500"
+                                )}
+                            >
+                                {res.payment_status === 'confirmed'
+                                    ? 'Fully Paid'
+                                    : res.payment_status === 'pending'
+                                        ? 'Payment Pending'
+                                        : res.payment_status === 'rejected'
+                                            ? 'Payment Rejected'
+                                            : 'Unpaid'}
+                            </p>
                         </div>
                     </div>
                     <div className="flex flex-col sm:flex-row justify-between items-center gap-3 border-t border-gray-200 dark:border-slate-800 pt-4 sm:pt-5 mt-auto min-w-0">
@@ -1339,51 +1762,84 @@ return setErr('End time must be after start time.');
 }
 
 function BlockDatesModal({ onClose }: { onClose: () => void }) {
-    const { venues, setBlocks, showToast, logAudit, reservationsByDate } = useScheduling();
-    const [form, setForm] = useState({ venueId: (venues ?? [])[0]?.id || '', start: '', end: '', reason: '' });
-
+    const {
+        venues,
+        showToast,
+        logAudit,
+    } = useScheduling();
+    const [form, setForm] = useState({
+        venueId: String(venues?.[0]?.id ?? ''),
+        start: '',
+        end: '',
+        reason: '',
+    });
     const save = () => {
         if (!form.venueId || !form.start || !form.end) {
-return showToast("Fill all required fields.", 'error');
-}
+            return showToast(
+                'Fill all required fields.',
+                'error'
+            );
+        }
 
-        const [sy, sm, sd] = form.start.split('-');
-        const [ey, em, ed] = form.end.split('-');
-        const start = new Date(Number(sy), Number(sm) - 1, Number(sd));
-        const end = new Date(Number(ey), Number(em) - 1, Number(ed));
+        if (form.end < form.start) {
+            return showToast(
+                'End date must be after or equal to start date.',
+                'error'
+            );
+        }
 
-        if (end < start) {
-return showToast("End date must be after start.", 'error');
-}
+        router.post(
+            '/admin-scheduling/blocks',
+            {
+                venue_id: Number(form.venueId),
+                start_date: form.start,
+                end_date: form.end,
+                reason: form.reason.trim() || 'Bulk Block',
+            },
+            {
+                preserveScroll: true,
 
-        const newBlocks: Block[] = [];
-        let conflictCount = 0;
-        const cur = new Date(start);
+                onSuccess: (page) => {
+                    const flash = (page.props as {
+                        flash?: {
+                            success?: string | null;
+                        };
+                    }).flash;
 
-        while (cur <= end) {
-            const dStr = formatDateStr(cur);
-            const isBooked = (reservationsByDate.get(dStr) ?? []).find((r: Reservation) => r.venueId === form.venueId);
+                    logAudit(
+                        'Bulk Block',
+                        `Blocked ${form.start} to ${form.end}`
+                    );
 
-            if (isBooked) {
-                conflictCount++;
-            } else {
-                newBlocks.push({ id: Math.random().toString(), venueId: form.venueId, date: dStr, reason: form.reason || 'Bulk Block' });
+                    showToast(
+                        flash?.success ??
+                            'Venue blocking dates updated successfully.',
+                        'success'
+                    );
+
+                    router.reload({
+                        only: ['blocks'],
+                        onSuccess: () => {
+                            onClose();
+                        },
+                    });
+                },
+
+                onError: (errors) => {
+                    const firstError = Object.values(errors)[0];
+
+                    showToast(
+                        Array.isArray(firstError)
+                            ? firstError[0]
+                            : String(
+                                firstError ??
+                                'Unable to block the selected dates.'
+                            ),
+                        'error'
+                    );
+                },
             }
-
-            cur.setDate(cur.getDate() + 1);
-        }
-
-        if (newBlocks.length > 0) {
-            setBlocks((prev: Block[]) => [...(prev ?? []), ...newBlocks]);
-            logAudit('Bulk Block', `Blocked ${newBlocks.length} days`);
-            showToast(`Blocked ${newBlocks.length} days successfully.`, 'success');
-        }
-
-        if (conflictCount > 0) {
-            showToast(`Skipped ${conflictCount} dates due to existing bookings.`, 'error');
-        }
-
-        onClose();
+        );
     };
 
     return (
@@ -1406,6 +1862,25 @@ return showToast("End date must be after start.", 'error');
                         <div>
                             <label className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-slate-500 mb-1.5 block">Start Date</label>
                             <input type="date" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} className="w-full px-4 min-h-[44px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none dark:[color-scheme:dark]" />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-slate-500 mb-1.5 block">
+                                Reason
+                            </label>
+
+                            <input
+                                type="text"
+                                value={form.reason}
+                                onChange={e =>
+                                    setForm(f => ({
+                                        ...f,
+                                        reason: e.target.value,
+                                    }))
+                                }
+                                placeholder="e.g. Maintenance, Private Event"
+                                maxLength={255}
+                                className="w-full px-4 min-h-[44px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-white focus:border-rose-500 outline-none"
+                            />
                         </div>
                         <div>
                             <label className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-slate-500 mb-1.5 block">End Date</label>

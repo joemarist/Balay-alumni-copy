@@ -1,5 +1,5 @@
-import { Check, X } from 'lucide-react';
 import { router, usePage } from '@inertiajs/react';
+import { Check, X } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Venue } from '@/types';
@@ -55,7 +55,7 @@ const timeSlots = [
 
 const paymentMethods = ['GCash', 'Bank Transfer', 'Cash at Venue'];
 
-const SERVICE_FEE_RATE = 0.05;
+const SERVICE_FEE_RATE = 0;
 
 function parseRate(rate: string): number {
     return Number(rate.replace(/[^\d.]/g, ''));
@@ -270,6 +270,7 @@ const total =
         if (!form.eventDate) {
             alert('Please select an event date.');
             setStep(2);
+
             return;
         }
 
@@ -278,6 +279,7 @@ const total =
                 `This venue requires a minimum reservation duration of ${minimumBookingHours} hours.`,
             );
             setStep(2);
+
             return;
         }
 
@@ -292,6 +294,7 @@ const total =
                 `This venue accepts between ${venue.minimum_capacity_pax} and ${venue.maximum_capacity_pax} guests.`,
             );
             setStep(1);
+
             return;
         }
 

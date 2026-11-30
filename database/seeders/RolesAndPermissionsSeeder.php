@@ -8,9 +8,6 @@ use Spatie\Permission\Models\Role;
 
 class RolesAndPermissionsSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
         $permissions = [
@@ -26,7 +23,9 @@ class RolesAndPermissionsSeeder extends Seeder
         }
 
         $roles = [
-            'superadmin' => Permission::pluck('name')->all(),
+            'superadmin' => Permission::where('guard_name', 'web')
+                ->pluck('name')
+                ->all(),
             'admin' => ['view-settings', 'manage-settings'],
             'staff' => ['view-settings'],
             'user' => [],

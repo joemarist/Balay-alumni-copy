@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
+    ArrowRight,
     BarChart3,
     Bell,
     Building2,
@@ -13,7 +14,10 @@ import {
     Gift,
     Home,
     LayoutDashboard,
+    LogIn,
     Package,
+    Sparkles,
+    UserPlus,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -21,6 +25,7 @@ import { NavMain } from '@/components/nav-main';
 import {
     Sidebar,
     SidebarContent,
+    SidebarFooter,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
@@ -29,9 +34,12 @@ import {
 import {
     cafe,
     dashboard,
+    home,
+    login,
     notifications,
     packages,
     payments,
+    register,
     reports,
     reservations,
     scheduling,
@@ -39,6 +47,7 @@ import {
     venues,
 } from '@/routes';
 import adminRoutes from '@/routes/admin';
+import guestRoutes from '@/routes/guest';
 import staffRoutes from '@/routes/staff';
 import type { NavItem } from '@/types';
 
@@ -171,17 +180,50 @@ const customerNavItems: NavItem[] = [
 
 
 
+// Dedicated menu for Guest QR Customer Portal (per project specification)
+const guestNavItems: NavItem[] = [
+    {
+        title: 'Guest Portal',
+        href: guestRoutes.portal(),
+        icon: Home,
+    },
+    {
+        title: 'Venue Reservations',
+        href: guestRoutes.reservations(),
+        icon: Building2,
+    },
+    {
+        title: 'Café Ordering',
+        href: guestRoutes.cafe(),
+        icon: Coffee,
+    },
+];
+
 export function AppSidebar() {
-    const { auth } = usePage().props;
+    const page = usePage();
+    const { auth } = page.props;
     const userRoles = auth?.user?.roles ?? [];
 
-    const isAdmin = ['admin', 'superadmin'].some((role) =>
-        userRoles.includes(role),
-    );
-    const isStaff = userRoles.includes('staff');
+    const isGuest = page.url.startsWith('/guest') || !auth?.user;
+    const isAdmin =
+        !isGuest &&
+        ['admin', 'superadmin'].some((role) => userRoles.includes(role));
+    const isStaff = !isGuest && userRoles.includes('staff');
 
     // Determine which nav to show based on role priority
-    const navItems = isAdmin ? adminNavItems : isStaff ? staffNavItems : customerNavItems;
+    const navItems = isGuest
+        ? guestNavItems
+        : isAdmin
+          ? adminNavItems
+          : isStaff
+            ? staffNavItems
+            : customerNavItems;
+
+    const logoHref = isGuest
+        ? guestRoutes.portal().url
+        : typeof dashboard() === 'string'
+          ? dashboard()
+          : (dashboard() as { url: string }).url;
 
     return (
         <Sidebar collapsible="icon" variant="inset">
@@ -189,7 +231,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
-                            <Link href={typeof dashboard() === 'string' ? dashboard() : (dashboard() as any).url}>
+                            <Link href={logoHref}>
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
@@ -201,7 +243,44 @@ export function AppSidebar() {
                 <NavMain items={navItems} />
             </SidebarContent>
 
-
+            {isGuest && (
+                <SidebarFooter className="p-3 group-data-[collapsible=icon]:hidden">
+                    <div className="rounded-xl border border-[#e6d2d5] bg-[#fff8f6] p-3.5 text-[#3A1A1F] shadow-xs">
+                        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#7d1933]">
+                            <Sparkles className="size-3.5" />
+                            <span>Guest Session</span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-5 text-[#765f63]">
+                            Sign in or create an alumni account to upload payment receipts and track permanent bookings.
+                        </p>
+                        <div className="mt-3 flex flex-col gap-2">
+                            <Link
+                                href={login()}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#6B1E28] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#5A1821]"
+                            >
+                                <LogIn className="size-3.5" />
+                                Member Sign In
+                            </Link>
+                            <div className="grid grid-cols-2 gap-1.5">
+                                <Link
+                                    href={register()}
+                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#d8bec2] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#6B1E28] transition hover:bg-[#fcf8f5]"
+                                >
+                                    <UserPlus className="size-3" />
+                                    Register
+                                </Link>
+                                <Link
+                                    href={home()}
+                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-neutral-600 transition hover:bg-neutral-50"
+                                >
+                                    Welcome
+                                    <ArrowRight className="size-3" />
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </SidebarFooter>
+            )}
         </Sidebar>
     );
 }

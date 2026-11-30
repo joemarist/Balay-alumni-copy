@@ -7,6 +7,6 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
 
-/*beforeEach(function () {
-    $this->seed(\database\seeders\RolesAndPermissionsSeeder::class);
+beforeEach(function () {
+    $this->seed(\Database\seeders\RolesAndPermissionsSeeder::class);
 });

@@ -9,7 +9,6 @@ const IconCheck = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2
 const IconClock = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>;
 const IconVolume2 = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>;
 const IconVolumeX = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>;
-const IconPlus = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
 const IconAlert = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>;
 const IconX = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
 
@@ -35,6 +34,8 @@ interface BackendOrderItem {
     };
 }
 
+// This is the shape of each order sent by OrderController@staffIndex.
+// Guest orders have user = null and use guest_name / guest_phone instead.
 interface BackendOrder {
     id: number;
     status: OrderStatus;
@@ -43,11 +44,13 @@ interface BackendOrder {
     pickup_time: string | null;
     total_amount: string;
     created_at: string;
+    guest_name: string | null;
+    guest_phone: string | null;
     user: {
         id: number;
         name: string;
         email: string;
-    };
+    } | null;
     items: BackendOrderItem[];
 }
 
@@ -60,6 +63,7 @@ interface OrderItem {
 interface Order {
     id: string;
     customer: string;
+    phone: string | null;
     items: OrderItem[];
     placedAt: number;
     pickupTime: string;
@@ -88,48 +92,20 @@ const formatTimer = (ms: number) => {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 };
 
-// Simulated Web Audio API "ding"
-const playDing = (muted: boolean) => {
-    if (muted) {
-return;
-}
-
-    try {
-        const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-
-        if (!AudioContext) {
-return;
-}
-
-        const ctx = new AudioContext();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime); // A5 note
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
-    } catch (e) {
-        console.warn("AudioContext not supported or failed to play sound:", e);
-    }
-};
-
-
 interface StaffCafeProps {
     orders: BackendOrder[];
 }
 
 // ─── MAIN COMPONENT ──────────────────────────────────────────────────────────
-export default function StaffCafe({ 
-    orders: backendOrders
-}: StaffCafeProps) {
+export default function StaffCafe({ orders: backendOrders }: StaffCafeProps) {
+    // `backendOrders` is the `orders` prop sent by the server (staffIndex).
+    // Convert it to the simpler shape used by the cards below.
     const orders = useMemo<Order[]>(() => {
         return backendOrders.map((order) => ({
             id: String(order.id),
-            customer: order.user.name,
+            // Registered user -> their name. Guest -> the name they typed.
+            customer: order.user?.name ?? order.guest_name ?? 'Guest',
+            phone: order.user ? null : order.guest_phone,
             items: order.items.map((item) => ({
                 name: item.menu_item.name,
                 qty: item.quantity,
@@ -148,20 +124,27 @@ export default function StaffCafe({
             total: Number(order.total_amount),
         }));
     }, [backendOrders]);
+
     const [now, setNow] = useState(() => Date.now());
     const [searchQuery, setSearchQuery] = useState("");
-    const [isMuted, setIsMuted] = useState(false); // Default muted for browser autoplay policies
+    const [isMuted, setIsMuted] = useState(false);
 
-
-    // Global timer
+    // Global timer (updates the elapsed time on each card)
     useEffect(() => {
         const interval = setInterval(() => setNow(Date.now()), 1000);
 
         return () => clearInterval(interval);
     }, []);
 
-    
+    // Check for new orders (including guest orders) every 10 seconds
+    useEffect(() => {
+        const interval = setInterval(
+            () => router.reload({ only: ['orders'] }),
+            10000,
+        );
 
+        return () => clearInterval(interval);
+    }, []);
 
     return (
         <>
@@ -221,12 +204,6 @@ export default function StaffCafe({
                         >
                             {isMuted ? <IconVolumeX className="w-4 h-4" /> : <IconVolume2 className="w-4 h-4 text-[#7D1933] dark:text-rose-400" />}
                         </button>
-                        {/* <button
-                            onClick={simulateNewOrder}
-                            className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-[#7D1933] hover:bg-[#5f1327] dark:bg-rose-700 dark:hover:bg-rose-600 text-white text-sm font-bold rounded-xl shadow-md transition-all active:scale-95 whitespace-nowrap"
-                        >
-                            <IconPlus className="w-4 h-4" /> New Order
-                        </button> */}
                     </div>
                 </header>
 
@@ -316,7 +293,7 @@ function KanbanColumn({ title, status, colorClass, orders, now, searchQuery }: C
         if (searchQuery.trim() !== "") {
             const terms = searchQuery.trim().toLowerCase().split(/\s+/);
             currentOrders = currentOrders.filter(o => {
-                const searchString = `${o.id} ${o.customer}`.toLowerCase();
+                const searchString = `${o.id} ${o.customer} ${o.phone ?? ''}`.toLowerCase();
 
                 return terms.every(term => searchString.includes(term));
             });
@@ -350,6 +327,7 @@ function KanbanColumn({ title, status, colorClass, orders, now, searchQuery }: C
                 ) : (
                     filteredOrders.map(order => (
                         <OrderCard
+                            key={order.id}
                             order={order}
                             now={now}
                         />
@@ -376,11 +354,11 @@ function OrderCard({ order, now }: CardProps) {
     if (order.status !== 'completed') {
         if (elapsedMins >= 10) {
             urgencyLevel = 'danger';
-            } else if (elapsedMins >= 5) {
+        } else if (elapsedMins >= 5) {
             urgencyLevel = 'warning';
-            } else {
+        } else {
             urgencyLevel = 'good';
-            }
+        }
     }
 
     const isCompleted = order.status === 'completed';
@@ -400,7 +378,6 @@ function OrderCard({ order, now }: CardProps) {
         neutral: "text-[#7A4D58] bg-white dark:text-slate-400 dark:bg-slate-800"
     }[urgencyLevel];
 
-    
     const buttonLabel = {
         pending: "Confirm Order",
         confirmed: "Start Preparing",
@@ -477,6 +454,14 @@ function OrderCard({ order, now }: CardProps) {
             {/* Customer & Detailed Items List */}
             <div className="flex flex-col min-w-0">
                 <p className="font-bold text-sm truncate">{order.customer}</p>
+                {order.phone && (
+                    <a
+                        href={`tel:${order.phone}`}
+                        className="text-xs text-[#7D1933] dark:text-rose-400 truncate"
+                    >
+                        {order.phone}
+                    </a>
+                )}
                 <div className="flex flex-col mt-2 gap-1.5 text-xs text-[#7A4D58] dark:text-slate-400 min-w-0 pb-1">
                     {order.items.map((item, idx) => (
                         <div key={idx} className="flex items-start justify-between min-w-0 gap-2">

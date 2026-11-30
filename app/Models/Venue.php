@@ -23,6 +23,8 @@ class Venue extends Model
         'note',
         'image',
         'available',
+        'allow_partial_payment',
+        'downpayment_percentage',
     ];
 
     protected function casts(): array
@@ -35,8 +37,11 @@ class Venue extends Model
             'extension_rate_per_hour' => 'decimal:2',
             'inclusions' => 'array',
             'available' => 'boolean',
+            'allow_partial_payment' => 'boolean',
+            'downpayment_percentage' => 'integer',
         ];
     }
+
     public function reservations()
     {
         return $this->hasMany(Reservation::class);
@@ -47,5 +52,10 @@ class Venue extends Model
         return $this->belongsToMany(EventPackage::class)
             ->withPivot('extension_rate_per_hour')
             ->withTimestamps();
+    }
+
+    public function blocks(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(VenueBlock::class);
     }
 }

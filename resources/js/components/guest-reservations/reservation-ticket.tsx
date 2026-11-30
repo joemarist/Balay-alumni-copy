@@ -1,0 +1,303 @@
+import {
+    Calendar,
+    Check,
+    Clock,
+    Copy,
+    CreditCard,
+    Mail,
+    Phone,
+    Upload,
+    User,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { GuestReservationRequest } from '@/lib/guest-store';
+
+type Props = {
+    reservation: GuestReservationRequest;
+    copiedToken: string | null;
+    onCopyToken: (token: string) => void;
+    onSubmitProof: (reservation: GuestReservationRequest) => void;
+};
+
+// Label and value pair used in the reservation details grid
+function DetailItem({
+    label,
+    children,
+    className,
+    valueClassName = 'font-semibold text-[#32191e]',
+}: {
+    label: string;
+    children: ReactNode;
+    className?: string;
+    valueClassName?: string;
+}) {
+    return (
+        <div className={className}>
+            <p className="text-xs text-[#8c6e73]">{label}</p>
+            <p className={valueClassName}>{children}</p>
+        </div>
+    );
+}
+
+// Guest contact item with an icon on the left
+function GuestInfoItem({
+    icon,
+    label,
+    value,
+    valueClassName,
+}: {
+    icon: ReactNode;
+    label: string;
+    value: string;
+    valueClassName: string;
+}) {
+    return (
+        <div className="flex min-w-0 items-start gap-2.5">
+            {icon}
+            <div className="min-w-0">
+                <p className="text-xs text-[#8c6e73]">{label}</p>
+                <p className={`${valueClassName} font-semibold text-[#32191e]`}>
+                    {value}
+                </p>
+            </div>
+        </div>
+    );
+}
+
+// Amount shown in the money box (Total, Paid, Balance)
+function MoneyItem({
+    label,
+    amount,
+    amountClassName,
+    className,
+}: {
+    label: string;
+    amount: number;
+    amountClassName: string;
+    className: string;
+}) {
+    return (
+        <div className={className}>
+            <p className="text-xs text-[#8c6e73]">{label}</p>
+            <p className={`font-serif text-base font-bold sm:text-lg ${amountClassName}`}>
+                ₱{amount.toLocaleString()}
+            </p>
+        </div>
+    );
+}
+
+const iconClass = 'mt-0.5 size-4 shrink-0 text-[#7d1933]';
+const sectionTitleClass =
+    'mb-3 text-[11px] font-bold uppercase tracking-[0.18em] text-[#7d1933]';
+
+export function ReservationTicket({
+    reservation,
+    copiedToken,
+    onCopyToken,
+    onSubmitProof,
+}: Props) {
+    const payments = reservation.payments ?? [];
+
+    const confirmedAmount = payments
+        .filter((p) => p.status === 'Confirmed')
+        .reduce((sum, p) => sum + p.amount, 0);
+    const hasPendingPayment = payments.some((p) => p.status === 'Pending');
+    const remainingBalance = Math.max(
+        0,
+        reservation.totalAmount - confirmedAmount,
+    );
+    const isCopied = copiedToken === reservation.accessToken;
+
+    const paymentBadge = hasPendingPayment
+        ? {
+              className: 'bg-amber-100 text-amber-800',
+              text: 'Payment Pending Verification',
+          }
+        : confirmedAmount > 0
+          ? {
+                className: 'bg-emerald-100 text-emerald-800',
+                text: 'Payment Confirmed',
+            }
+          : {
+                className: 'bg-rose-100 text-rose-800',
+                text: 'Awaiting Payment Proof',
+            };
+
+    return (
+        <div className="overflow-hidden rounded-3xl border border-[#eadfd9] bg-white shadow-md">
+            {/* Ticket top banner */}
+            <div className="flex flex-col justify-between gap-3 bg-[#7d1933] px-4 py-4 text-white sm:flex-row sm:items-center sm:px-6">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-[#f7d8d8] sm:text-sm">
+                            Booking {reservation.referenceCode}
+                        </span>
+                        <span className="break-all rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px] text-white sm:text-xs">
+                            Token: {reservation.accessToken}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => onCopyToken(reservation.accessToken)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/30 active:scale-95"
+                        >
+                            {isCopied ? (
+                                <>
+                                    <Check className="size-3" />
+                                    <span>Copied</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Copy className="size-3" />
+                                    <span>Copy</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                    <h3 className="mt-1.5 font-serif text-xl font-semibold sm:text-2xl">
+                        {reservation.venueName}
+                    </h3>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                        Status: {reservation.status}
+                    </span>
+                    <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${paymentBadge.className}`}
+                    >
+                        {paymentBadge.text}
+                    </span>
+                </div>
+            </div>
+
+            {/* Full reservation details, matching what the guest submitted */}
+            <div className="space-y-4 p-4 sm:space-y-5 sm:p-6">
+                {/* Guest contact details */}
+                <div className="rounded-2xl border border-[#eadfd9] bg-[#fcf8f5] p-4">
+                    <p className={sectionTitleClass}>Guest Information</p>
+                    <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                        <GuestInfoItem
+                            icon={<User className={iconClass} />}
+                            label="Guest Full Name"
+                            value={reservation.guestName}
+                            valueClassName="break-words"
+                        />
+                        <GuestInfoItem
+                            icon={<Mail className={iconClass} />}
+                            label="Email Address"
+                            value={reservation.guestEmail}
+                            valueClassName="break-all"
+                        />
+                        <GuestInfoItem
+                            icon={<Phone className={iconClass} />}
+                            label="Contact Number"
+                            value={reservation.guestPhone}
+                            valueClassName="break-words"
+                        />
+                    </div>
+                </div>
+
+                {/* Venue and event details */}
+                <div className="rounded-2xl border border-[#eadfd9] bg-white p-4">
+                    <p className={sectionTitleClass}>Reservation Details</p>
+                    <div className="grid grid-cols-1 gap-3.5 text-sm sm:grid-cols-2 md:grid-cols-3">
+                        <DetailItem label="Venue">
+                            {reservation.venueName}
+                        </DetailItem>
+                        <DetailItem label="Event Package">
+                            {reservation.packageName || 'Venue-Only Rental'}
+                        </DetailItem>
+                        <DetailItem label="Event Type">
+                            {reservation.eventType}
+                        </DetailItem>
+                        <DetailItem
+                            label="Event Date"
+                            valueClassName="flex items-center gap-1.5 font-semibold text-[#32191e]"
+                        >
+                            <Calendar className="size-3.5 text-[#7d1933]" />
+                            {reservation.eventDate}
+                        </DetailItem>
+                        <DetailItem label="Time & Duration">
+                            {reservation.startTime} – {reservation.endTime} (
+                            {reservation.durationHours} hrs)
+                        </DetailItem>
+                        <DetailItem label="Guest Count">
+                            {reservation.guestCount} pax
+                        </DetailItem>
+                        <DetailItem
+                            label="Payment Method"
+                            valueClassName="flex items-center gap-1.5 font-semibold text-[#32191e]"
+                        >
+                            <CreditCard className="size-3.5 text-[#7d1933]" />
+                            {reservation.paymentMethod}
+                        </DetailItem>
+                        {reservation.extensionHours > 0 && (
+                            <DetailItem label="Extension Hours">
+                                +{reservation.extensionHours} hrs
+                            </DetailItem>
+                        )}
+                        {(reservation.selectedAddons?.length ?? 0) > 0 && (
+                            <DetailItem
+                                label="Selected Add-ons"
+                                className="col-span-2 sm:col-span-1"
+                            >
+                                {reservation.selectedAddons
+                                    .map((a) => a.name)
+                                    .join(', ')}
+                            </DetailItem>
+                        )}
+                    </div>
+
+                    {reservation.specialRequests && (
+                        <div className="mt-3 border-t border-[#f0e4e1] pt-3 text-xs text-[#765f63]">
+                            <strong className="text-[#32191e]">
+                                Special Requests:
+                            </strong>{' '}
+                            {reservation.specialRequests}
+                        </div>
+                    )}
+                </div>
+
+                {/* Money breakdown and payment proof button */}
+                <div className="flex flex-col justify-between gap-4 rounded-2xl bg-[#fcf8f5] p-4 sm:flex-row sm:items-center">
+                    <div className="grid flex-1 grid-cols-1 gap-2.5 divide-y divide-[#eadfd9]/70 sm:grid-cols-3 sm:gap-3 sm:divide-y-0">
+                        <MoneyItem
+                            label="Total Rate"
+                            amount={reservation.totalAmount}
+                            amountClassName="text-[#32191e]"
+                            className="flex items-center justify-between sm:block"
+                        />
+                        <MoneyItem
+                            label="Confirmed Paid"
+                            amount={confirmedAmount}
+                            amountClassName="text-emerald-700"
+                            className="flex items-center justify-between pt-2 sm:block sm:pt-0"
+                        />
+                        <MoneyItem
+                            label="Remaining Balance"
+                            amount={remainingBalance}
+                            amountClassName="text-[#7d1933]"
+                            className="flex items-center justify-between pt-2 sm:block sm:pt-0"
+                        />
+                    </div>
+
+                    {!hasPendingPayment && remainingBalance > 0 ? (
+                        <button
+                            type="button"
+                            onClick={() => onSubmitProof(reservation)}
+                            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1E28] px-5 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#581821] active:scale-95 sm:w-auto"
+                        >
+                            <Upload className="size-4" />
+                            Submit Payment Proof
+                        </button>
+                    ) : (
+                        <span className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 sm:w-auto">
+                            <Clock className="size-4" />
+                            Awaiting Staff Verification
+                        </span>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}

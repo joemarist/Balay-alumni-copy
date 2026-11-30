@@ -17,8 +17,28 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { payments } from '@/routes';
 
+interface ReservationPayment {
+    id: number;
+    reservation_id: number;
+    payment_type: 'downpayment' | 'full' | 'balance';
+    amount: string | number;
+    payment_method: 'GCash' | 'Bank Transfer' | 'Cash';
+    reference_number: string;
+    proof_path: string | null;
+    status: 'pending' | 'confirmed' | 'rejected';
+    admin_remarks: string | null;
+    submitted_at: string | null;
+    reviewed_at: string | null;
+    reviewer?: {
+        id: number;
+        name: string;
+    } | null;
+}
+
 interface PaymentRecord {
     id: string;
+    paymentId: number;
+    reservationId: number;
     bookingRef: string;
     customer: string;
     email: string;
@@ -26,8 +46,10 @@ interface PaymentRecord {
     date: string;
     method: 'GCash' | 'Bank Transfer' | 'Cash';
     amount: number;
+    reservationTotal: number;
     status: 'Confirmed' | 'Pending' | 'Rejected';
     reservationStatus?: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Completed';
+    paymentType: 'downpayment' | 'full' | 'balance';
     proofImage?: string;
     remarks?: string;
 }
@@ -38,14 +60,12 @@ type PaymentReservation = {
     event_date: string;
     total_amount: string | number;
 
-    payment_method: string;
-    payment_amount: string | number | null;
-    payment_reference: string | null;
-    payment_proof: string | null;
-    payment_status: 'unpaid' | 'pending' | 'confirmed' | 'rejected';
-    payment_remarks: string | null;
+    allow_partial_payment: boolean;
+    downpayment_percentage: number | null;
 
     status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed';
+
+    payments: ReservationPayment[];
 
     user?: {
         id: number;
@@ -66,94 +86,7 @@ function formatReservationStatus(
         status.slice(1) as PaymentRecord['reservationStatus'];
 }
 
-const INITIAL_PAYMENTS: PaymentRecord[] = [
-    {
-        id: 'TXN-2024-091',
-        bookingRef: 'B-2024-091',
-        customer: 'Maria Santos',
-        email: 'm.santos@email.ph',
-        description: 'Garden Terrace — 50% Down Payment',
-        date: '2024-07-10',
-        method: 'GCash',
-        amount: 3250,
-        status: 'Confirmed',
-        remarks: 'Verified via GCash Ref #981249812',
-    },
-    {
-        id: 'TXN-2024-090',
-        bookingRef: 'B-2024-090',
-        customer: 'Juan Dela Cruz',
-        email: 'juan.dc@email.ph',
-        description: 'Alumni Function Hall — Down Payment Proof',
-        date: '2024-07-15',
-        method: 'GCash',
-        amount: 7500,
-        status: 'Pending',
-        proofImage: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=600&auto=format&fit=crop',
-        remarks: 'Screenshot uploaded by customer. GCash Reference: 009283411',
-    },
-    {
-        id: 'TXN-2024-089',
-        bookingRef: 'B-2024-089',
-        customer: 'Ana Reyes',
-        email: 'ana.r@email.ph',
-        description: 'Balay Function Hall — Full Payment',
-        date: '2024-07-08',
-        method: 'Bank Transfer',
-        amount: 15000,
-        status: 'Confirmed',
-        remarks: 'BDO Online Transfer Ref #BDO-99218274',
-    },
-    {
-        id: 'TXN-2024-088',
-        bookingRef: 'B-2024-088',
-        customer: 'Marco Lim',
-        email: 'marco.lim@email.ph',
-        description: 'Conference Room — Full Payment',
-        date: '2024-06-28',
-        method: 'Cash',
-        amount: 3000,
-        status: 'Confirmed',
-        remarks: 'Paid at Balay Alumni admin front desk.',
-    },
-    {
-        id: 'TXN-2024-087',
-        bookingRef: 'B-2024-085',
-        customer: 'Lucia Mendoza',
-        email: 'l.mendoza@email.ph',
-        description: 'Alumni Function Hall — Down Payment',
-        date: '2024-07-12',
-        method: 'GCash',
-        amount: 7500,
-        status: 'Confirmed',
-        remarks: 'GCash Ref #88219034',
-    },
-    {
-        id: 'TXN-2024-086',
-        bookingRef: 'B-2024-084',
-        customer: 'Carlos Santos',
-        email: 'c.santos@email.ph',
-        description: 'Whole Area — Initial Down Payment',
-        date: '2024-07-16',
-        method: 'Bank Transfer',
-        amount: 15000,
-        status: 'Pending',
-        proofImage: 'https://images.unsplash.com/photo-1554224154-26032ffc0d07?w=600&auto=format&fit=crop',
-        remarks: 'BPI Bank confirmation receipt attached.',
-    },
-    {
-        id: 'TXN-2024-084',
-        bookingRef: 'B-2024-082',
-        customer: 'Ben Cruz',
-        email: 'ben.c@email.ph',
-        description: 'Conference Room — Deposit',
-        date: '2024-07-02',
-        method: 'GCash',
-        amount: 1500,
-        status: 'Rejected',
-        remarks: 'Invalid reference number provided / mismatch with bank logs.',
-    },
-];
+
 
     export default function Payments() {
     const { auth, flash, reservations = [] } = usePage<{
@@ -187,61 +120,69 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
             userRoles.includes(role),
         );
 
-        const customerReservations: PaymentRecord[] = reservations.map(
-            (reservation: PaymentReservation) => ({
-                id: `RES-${reservation.id}`,
-                bookingRef: `B-${reservation.id}`,
-                customer:
-                    reservation.user?.name ??
-                    auth?.user?.name ??
-                    'Customer User',
-                email:
-                    reservation.user?.email ??
-                    auth?.user?.email ??
-                    'customer@example.com',
-                description: `${reservation.venue?.name ?? 'Venue'} — ${reservation.event_type}`,
-                date: reservation.event_date,
+        const customerBookingReservations = reservations;
+        const customerReservations: PaymentRecord[] = reservations.flatMap(
+            (reservation: PaymentReservation) =>
+                (reservation.payments ?? []).map((payment) => ({
+                    id: `TXN-${payment.id}`,
+                    paymentId: payment.id,
+                    reservationId: reservation.id,
 
-                method:
-                    reservation.payment_method === 'Bank Transfer'
-                        ? 'Bank Transfer'
-                        : reservation.payment_method === 'Cash'
-                        ? 'Cash'
-                        : 'GCash',
+                    bookingRef: `B-${reservation.id}`,
+                    customer:
+                        reservation.user?.name ??
+                        auth?.user?.name ??
+                        'Customer User',
+                    email:
+                        reservation.user?.email ??
+                        auth?.user?.email ??
+                        'customer@example.com',
 
-                amount: Number(
-                    reservation.payment_amount ?? reservation.total_amount,
-                ),
+                    description: `${reservation.venue?.name ?? 'Venue'} — ${reservation.event_type} (${payment.payment_type})`,
+                    date: payment.submitted_at ?? reservation.event_date,
 
-                status:
-                    reservation.payment_status === 'confirmed'
-                        ? 'Confirmed'
-                        : reservation.payment_status === 'rejected'
-                        ? 'Rejected'
-                        : 'Pending',
+                    method: payment.payment_method,
+                    amount: Number(payment.amount ?? 0),
+                    reservationTotal: Number(reservation.total_amount ?? 0),
 
-                reservationStatus: formatReservationStatus(reservation.status),
+                    status:
+                        payment.status === 'confirmed'
+                            ? 'Confirmed'
+                            : payment.status === 'rejected'
+                            ? 'Rejected'
+                            : 'Pending',
 
-                proofImage: reservation.payment_proof
-                    ? `/storage/${reservation.payment_proof}`
+                    reservationStatus: formatReservationStatus(reservation.status),
+                    paymentType: payment.payment_type,
+
+                    // Individual payment proof URL will be added after
+                    // we implement the payment-specific proof endpoint.
+                    proofImage: payment.proof_path
+                    ? `/reservation-payments/${payment.id}/proof`
                     : undefined,
 
-                remarks:
-                    reservation.payment_remarks ??
-                    'No payment proof submitted yet.',
-            }),
+                    remarks:
+                        payment.admin_remarks ??
+                        'No review remarks yet.',
+                })),
         );
 
-        const initialPayments = customerReservations;
 
         const [viewMode, setViewMode] = useState<'admin' | 'user'>(
             isStaffOrAdmin ? 'admin' : 'user',
         );
 
+        const [showOutstandingBreakdown, setShowOutstandingBreakdown] = useState(false);
+        const [showAllCustomerBookings, setShowAllCustomerBookings] = useState(false);
+
         const [paymentsList, setPaymentsList] =
             useState<PaymentRecord[]>(customerReservations);
+        useEffect(() => {
+            setPaymentsList(customerReservations);
+        }, [reservations]);
         const [searchQuery, setSearchQuery] = useState('');
-        const [statusFilter, setStatusFilter] = useState<'All' | 'Confirmed' | 'Pending' | 'Rejected'>('All');
+        const [statusFilter, setStatusFilter] = useState<
+            'All' | 'Confirmed' | 'Pending' | 'Rejected'>('All');
         const [methodFilter, setMethodFilter] = useState<'All' | 'GCash' | 'Bank Transfer' | 'Cash'>('All');
 
         // Modals
@@ -249,19 +190,107 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
         const [viewProofModal, setViewProofModal] = useState<PaymentRecord | null>(null);
 
         // Upload form state
-        const firstReservation = customerReservations[0];
+        const eligibleReservations = customerBookingReservations.filter(
+            (reservation: PaymentReservation) => {
+                const confirmedAmount = (reservation.payments ?? [])
+                    .filter((payment) => payment.status === 'confirmed')
+                    .reduce(
+                        (sum, payment) => sum + Number(payment.amount),
+                        0,
+                    );
+
+                const hasPendingPayment = (reservation.payments ?? []).some(
+                    (payment) => payment.status === 'pending',
+                );
+
+                const totalAmount = Number(reservation.total_amount ?? 0);
+
+                return (
+                    reservation.status !== 'rejected' &&
+                    reservation.status !== 'cancelled' &&
+                    !hasPendingPayment &&
+                    confirmedAmount < totalAmount
+                );
+            },
+        );
+        // Customer reservations that still have an outstanding balance
+        const customerPaymentReservations = customerBookingReservations
+            .map((reservation) => {
+                const confirmedAmount = (reservation.payments ?? [])
+                    .filter((payment) => payment.status === 'confirmed')
+                    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+
+                const pendingAmount = (reservation.payments ?? [])
+                    .filter((payment) => payment.status === 'pending')
+                    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+
+                const hasPendingPayment = pendingAmount > 0;
+
+                const totalAmount = Number(reservation.total_amount ?? 0);
+                const remainingBalance = Math.max(0, totalAmount - confirmedAmount);
+
+                return {
+                    ...reservation,
+                    confirmedAmount,
+                    pendingAmount,
+                    remainingBalance,
+                    hasPendingPayment,
+                    canSubmitProof:
+                        reservation.status !== 'rejected' &&
+                        reservation.status !== 'cancelled' &&
+                        !hasPendingPayment &&
+                        remainingBalance > 0,
+                };
+            })
+            .filter(
+                (reservation) =>
+                    reservation.status !== 'rejected' &&
+                    reservation.status !== 'cancelled' &&
+                    reservation.remainingBalance > 0,
+            );
+
+
+
+        const visibleCustomerPaymentReservations = showAllCustomerBookings
+            ? customerPaymentReservations
+            : customerPaymentReservations.slice(0, 3);
+        const firstReservation = eligibleReservations[0];
 
         const [uploadForm, setUploadForm] = useState({
-            bookingRef: firstReservation?.bookingRef ?? '',
-            amount: firstReservation
-            ? String(firstReservation.amount)
-            : '',
+            bookingRef: firstReservation ? `B-${firstReservation.id}` : '',
+            paymentOption: firstReservation?.allow_partial_payment
+                ? 'downpayment' as 'downpayment' | 'full' | 'balance'
+                : 'full' as 'downpayment' | 'full' | 'balance',
             method: 'GCash' as 'GCash' | 'Bank Transfer' | 'Cash',
             referenceNumber: '',
             remarks: '',
             proofFile: null as File | null,
         });
 
+        const selectedUploadReservation = eligibleReservations.find(
+            (reservation) => `B-${reservation.id}` === uploadForm.bookingRef,
+        );
+
+        const confirmedAmount = (selectedUploadReservation?.payments ?? [])
+            .filter((payment) => payment.status === 'confirmed')
+            .reduce((sum, payment) => sum + Number(payment.amount), 0);
+
+        const remainingAmount = Math.max(
+            0,
+            Number(selectedUploadReservation?.total_amount ?? 0) - confirmedAmount,
+        );
+
+        const calculatedPaymentAmount = selectedUploadReservation
+            ? uploadForm.paymentOption === 'balance'
+                ? remainingAmount
+                : uploadForm.paymentOption === 'downpayment'
+                ? Math.round(
+                    Number(selectedUploadReservation.total_amount) *
+                        Number(selectedUploadReservation.downpayment_percentage ?? 0) /
+                        100,
+                )
+                : Number(selectedUploadReservation.total_amount)
+            : 0;
         const [toastMessage, setToastMessage] = useState<string | null>(null);
 
         const showToast = (msg: string) => {
@@ -279,6 +308,64 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
 
             return { totalPaid, totalPending, count, pendingCount: pending.length };
         }, [paymentsList]);
+
+        // Admin Outstanding Balances
+        const outstandingReservations = useMemo(() => {
+            return reservations
+                .map((reservation) => {
+                    const confirmedAmount = (reservation.payments ?? [])
+                        .filter((payment) => payment.status === 'confirmed')
+                        .reduce(
+                            (sum, payment) => sum + Number(payment.amount),
+                            0,
+                        );
+
+                    const pendingAmount = (reservation.payments ?? [])
+                        .filter((payment) => payment.status === 'pending')
+                        .reduce(
+                            (sum, payment) => sum + Number(payment.amount),
+                            0,
+                        );
+
+                    const totalAmount = Number(reservation.total_amount ?? 0);
+
+                    const remainingBalance = Math.max(
+                        0,
+                        totalAmount - confirmedAmount,
+                    );
+
+                    return {
+                        ...reservation,
+                        confirmedAmount,
+                        pendingAmount,
+                        remainingBalance,
+                    };
+                })
+                .filter(
+                    (reservation) =>
+                        reservation.status !== 'rejected' &&
+                        reservation.status !== 'cancelled' &&
+                        reservation.remainingBalance > 0,
+                );
+        }, [reservations]);
+
+        const outstandingStats = useMemo(() => {
+            const totalOutstanding = outstandingReservations.reduce(
+                (sum, reservation) => sum + reservation.remainingBalance,
+                0,
+            );
+
+            const totalPending = outstandingReservations.reduce(
+                (sum, reservation) => sum + reservation.pendingAmount,
+                0,
+            );
+
+            return {
+                count: outstandingReservations.length,
+                totalOutstanding,
+                totalPending,
+            };
+        }, [outstandingReservations]);
 
         // Filtered payments
         const filteredPayments = useMemo(() => {
@@ -299,16 +386,9 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
 
         // Admin verify action
         const handleVerify = (
-            id: string,
+            payment: PaymentRecord,
             newStatus: 'Confirmed' | 'Rejected',
         ) => {
-            const payment = paymentsList.find((p) => p.id === id);
-
-            if (!payment) {
-                showToast('Payment record not found.');
-                return;
-            }
-
             if (newStatus === 'Confirmed' && !payment.proofImage) {
                 showToast(
                     'This payment cannot be confirmed because no transaction proof was submitted.',
@@ -316,10 +396,8 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                 return;
             }
 
-            const reservationId = id.replace('RES-', '');
-
             router.patch(
-                `/admin/reservations/${reservationId}/payment-status`,
+                `/admin/reservation-payments/${payment.paymentId}/status`,
                 {
                     payment_status:
                         newStatus === 'Confirmed'
@@ -328,35 +406,23 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                 },
                 {
                     preserveScroll: true,
-
                     onSuccess: () => {
                         setPaymentsList((prev) =>
                             prev.map((p) =>
-                                p.id === id
-                                    ? {
-                                          ...p,
-                                          status: newStatus,
-                                      }
+                                p.paymentId === payment.paymentId
+                                    ? { ...p, status: newStatus }
                                     : p,
                             ),
                         );
 
-                        if (
-                            viewProofModal &&
-                            viewProofModal.id === id
-                        ) {
+                        if (viewProofModal?.paymentId === payment.paymentId) {
                             setViewProofModal((prev) =>
-                                prev
-                                    ? {
-                                          ...prev,
-                                          status: newStatus,
-                                      }
-                                    : null,
+                                prev ? { ...prev, status: newStatus } : null,
                             );
                         }
 
                         showToast(
-                            `Payment ${id} marked as ${newStatus}.`,
+                            `Payment ${payment.id} marked as ${newStatus}.`,
                         );
                     },
                 },
@@ -367,9 +433,8 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
         const handleSubmitProof = (e: React.FormEvent) => {
             e.preventDefault();
 
-            const selectedReservation = customerReservations.find(
-                (reservation) =>
-                    reservation.bookingRef === uploadForm.bookingRef,
+            const selectedReservation = eligibleReservations.find(
+                (reservation) => `B-${reservation.id}` === uploadForm.bookingRef,
             );
 
             if (!selectedReservation) {
@@ -381,53 +446,19 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                 showToast('Please select your payment proof.');
                 return;
             }
-
-            const submittedAmount = Number(uploadForm.amount);
-            const requiredAmount = Number(selectedReservation.amount);
-
-            if (
-                !Number.isFinite(submittedAmount) ||
-                submittedAmount !== requiredAmount
-            ) {
-                showToast(
-                    `Payment amount must be exactly ₱${requiredAmount.toLocaleString()}.`,
-                );
-                return;
-            }
-
-            const reservationId = selectedReservation.id.replace('RES-', '');
-
             const formData = new FormData();
 
-            formData.append(
-                'payment_amount',
-                uploadForm.amount,
-            );
-
-            formData.append(
-                'payment_method',
-                uploadForm.method,
-            );
-
-            formData.append(
-                'payment_reference',
-                uploadForm.referenceNumber,
-            );
-
-            formData.append(
-                'payment_proof',
-                uploadForm.proofFile,
-            );
+            formData.append('payment_option', uploadForm.paymentOption);
+            formData.append('payment_method', uploadForm.method);
+            formData.append('payment_reference', uploadForm.referenceNumber);
+            formData.append('payment_proof', uploadForm.proofFile);
 
             if (uploadForm.remarks) {
-                formData.append(
-                    'payment_remarks',
-                    uploadForm.remarks,
-                );
+                formData.append('payment_remarks', uploadForm.remarks);
             }
 
             router.post(
-                `/reservations/${reservationId}/payment-proof`,
+                `/reservations/${selectedReservation.id}/payment-proof`,
                 formData,
                 {
                     forceFormData: true,
@@ -437,11 +468,8 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                         setShowUploadModal(false);
 
                         setUploadForm({
-                            bookingRef:
-                                customerReservations[0]?.bookingRef ?? '',
-                                amount: customerReservations[0]
-                                ? String(customerReservations[0].amount)
-                                : '',
+                            bookingRef: '',
+                            paymentOption: 'full',
                             method: 'GCash',
                             referenceNumber: '',
                             remarks: '',
@@ -632,6 +660,318 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                         </div>
                     </div>
 
+                    {/* Customer Reservations Requiring Payment */}
+                    {viewMode === 'user' && (
+                        <div className="space-y-4">
+                            <div>
+                                <h2 className="text-lg font-bold text-[#3A1A1F] dark:text-neutral-100">
+                                    My Reservations Requiring Payment
+                                </h2>
+                                <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                                    View your bookings, outstanding balances, and payment submission status.
+                                </p>
+                            </div>
+
+                            {customerPaymentReservations.length === 0 ? (
+                                <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-8 text-center dark:border-neutral-800 dark:bg-neutral-900">
+                                    <CheckCircle className="mx-auto mb-2 size-8 text-emerald-500" />
+                                    <p className="font-semibold text-neutral-800 dark:text-neutral-100">
+                                        No outstanding reservations!
+                                    </p>
+                                    <p className="mt-1 text-sm text-neutral-500">
+                                        Your reservations are fully paid or have no outstanding payment.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                                    {visibleCustomerPaymentReservations.map((reservation) => (
+                                        <div
+                                            key={reservation.id}
+                                            className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900"
+                                        >
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div>
+                                                    <p className="font-mono text-xs font-bold text-[#6B1E28] dark:text-[#F7E3E0]">
+                                                        B-{reservation.id}
+                                                    </p>
+                                                    <h3 className="mt-1 font-bold text-neutral-900 dark:text-neutral-100">
+                                                        {reservation.venue?.name ?? 'Venue'}
+                                                    </h3>
+                                                    <p className="text-xs text-neutral-500">
+                                                        {reservation.event_type}
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-neutral-500">
+                                                        Event Date: {reservation.event_date}
+                                                    </p>
+                                                </div>
+
+                                                <span
+                                                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
+                                                        reservation.hasPendingPayment
+                                                            ? 'border-amber-200 bg-amber-50 text-amber-700'
+                                                            : reservation.confirmedAmount > 0
+                                                            ? 'border-blue-200 bg-blue-50 text-blue-700'
+                                                            : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                    }`}
+                                                >
+                                                    {reservation.hasPendingPayment
+                                                        ? 'Pending Verification'
+                                                        : reservation.confirmedAmount > 0
+                                                        ? 'Partially Paid'
+                                                        : reservation.payments.some(
+                                                            (payment) => payment.status === 'rejected',
+                                                        )
+                                                        ? 'Proof Rejected'
+                                                        : 'Awaiting Proof'}
+                                                </span>
+                                            </div>
+
+                                            <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-neutral-50 p-3 dark:bg-neutral-800/60">
+                                                <div>
+                                                    <p className="text-[10px] text-neutral-500">Total</p>
+                                                    <p className="mt-1 text-xs font-bold text-neutral-900 dark:text-neutral-100">
+                                                        ₱{Number(reservation.total_amount).toLocaleString()}
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <p className="text-[10px] text-neutral-500">Paid</p>
+                                                    <p className="mt-1 text-xs font-bold text-emerald-600">
+                                                        ₱{reservation.confirmedAmount.toLocaleString()}
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <p className="text-[10px] text-neutral-500">Remaining</p>
+                                                    <p className="mt-1 text-xs font-bold text-rose-600">
+                                                        ₱{reservation.remainingBalance.toLocaleString()}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-4 flex justify-end">
+                                                {reservation.canSubmitProof ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setUploadForm((prev) => ({
+                                                                ...prev,
+                                                                bookingRef: `B-${reservation.id}`,
+                                                                paymentOption:
+                                                                    reservation.confirmedAmount > 0
+                                                                        ? 'balance'
+                                                                        : reservation.allow_partial_payment
+                                                                        ? 'downpayment'
+                                                                        : 'full',
+                                                                referenceNumber: '',
+                                                                remarks: '',
+                                                                proofFile: null,
+                                                            }));
+
+                                                            setShowUploadModal(true);
+                                                        }}
+                                                        className="inline-flex items-center gap-2 rounded-xl bg-[#6B1E28] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#581821] dark:bg-[#881337]"
+                                                    >
+                                                        <Upload className="size-3.5" />
+                                                        Submit Proof
+                                                    </button>
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+                                                        <Clock className="size-3.5" />
+                                                        Awaiting Verification
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {customerPaymentReservations.length > 3 && (
+                                <div className="flex justify-center pt-4">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setShowAllCustomerBookings((current) => !current)
+                                        }
+                                        className="text-sm font-medium text-primary hover:underline"
+                                    >
+                                        {showAllCustomerBookings
+                                            ? 'Show Less'
+                                            : `View All (${customerPaymentReservations.length})`}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+
+                    {/* Admin Outstanding Balances */}
+                    {viewMode === 'admin' && (
+                        <div className="space-y-4">
+                            <div>
+                                <h2 className="text-lg font-bold text-[#3A1A1F] dark:text-neutral-100">
+                                    Outstanding Balances
+                                </h2>
+                                <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                                    Track reservations with remaining payments and pending verification.
+                                </p>
+                            </div>
+
+                            {/* Outstanding Balance KPI Cards */}
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                                        Reservations with Balance
+                                    </p>
+                                    <p className="mt-2 text-2xl font-bold text-neutral-900 dark:text-neutral-100">
+                                        {outstandingStats.count}
+                                    </p>
+                                    <p className="mt-1 text-xs text-neutral-400">
+                                        Unpaid or partially paid reservations
+                                    </p>
+                                </div>
+
+                                <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                                        Total Outstanding
+                                    </p>
+                                    <p className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
+                                        ₱{outstandingStats.totalOutstanding.toLocaleString()}
+                                    </p>
+                                    <p className="mt-1 text-xs text-neutral-400">
+                                        Remaining amount based on confirmed payments
+                                    </p>
+                                </div>
+
+                                <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                                        Pending Payment Proofs
+                                    </p>
+                                    <p className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">
+                                        ₱{outstandingStats.totalPending.toLocaleString()}
+                                    </p>
+                                    <p className="mt-1 text-xs text-neutral-400">
+                                        Amount awaiting admin verification
+                                    </p>
+                                </div>
+                            </div>
+                            {/* Outstanding Reservations Breakdown Button */}
+                            <div className="flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOutstandingBreakdown(true)}
+                                    className="inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#6B1E28] shadow-sm transition-all hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-[#F7E3E0] dark:hover:bg-neutral-800"
+                                >
+                                    <Eye className="size-4" />
+                                    View Reservation Breakdown
+                                </button>
+                            </div>
+
+                            {/* Outstanding Reservations Modal */}
+                            {showOutstandingBreakdown && (
+                                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                                    <div className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900">
+
+                                        {/* Modal Header */}
+                                        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
+                                            <div>
+                                                <h3 className="font-bold text-neutral-900 dark:text-neutral-100">
+                                                    Reservation Balance Breakdown
+                                                </h3>
+                                                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                                                    View remaining balances for all outstanding reservations.
+                                                </p>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowOutstandingBreakdown(false)}
+                                                className="rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                                            >
+                                                <X className="size-5" />
+                                            </button>
+                                        </div>
+
+                                        {/* Modal Table */}
+                                        <div className="overflow-auto">
+                                            <table className="w-full text-left text-sm">
+                                                <thead className="sticky top-0 bg-neutral-50 text-xs uppercase text-neutral-500 dark:bg-neutral-950 dark:text-neutral-400">
+                                                    <tr>
+                                                        <th className="px-5 py-3 font-semibold">Customer</th>
+                                                        <th className="px-5 py-3 font-semibold">Reservation</th>
+                                                        <th className="px-5 py-3 text-right font-semibold">Total</th>
+                                                        <th className="px-5 py-3 text-right font-semibold">Confirmed</th>
+                                                        <th className="px-5 py-3 text-right font-semibold">Remaining</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                                                    {outstandingReservations.length > 0 ? (
+                                                        outstandingReservations.map((reservation) => (
+                                                            <tr key={reservation.id}>
+                                                                <td className="whitespace-nowrap px-5 py-4">
+                                                                    <p className="font-medium text-neutral-900 dark:text-neutral-100">
+                                                                        {reservation.user?.name ?? 'Unknown Customer'}
+                                                                    </p>
+                                                                    <p className="text-xs text-neutral-500">
+                                                                        {reservation.user?.email ?? 'No email'}
+                                                                    </p>
+                                                                </td>
+
+                                                                <td className="whitespace-nowrap px-5 py-4">
+                                                                    <p className="font-medium text-neutral-900 dark:text-neutral-100">
+                                                                        #{reservation.id}
+                                                                    </p>
+                                                                    <p className="text-xs text-neutral-500">
+                                                                        {reservation.event_type}
+                                                                    </p>
+                                                                </td>
+
+                                                                <td className="whitespace-nowrap px-5 py-4 text-right text-neutral-700 dark:text-neutral-300">
+                                                                    ₱{Number(reservation.total_amount).toLocaleString()}
+                                                                </td>
+
+                                                                <td className="whitespace-nowrap px-5 py-4 text-right text-emerald-600 dark:text-emerald-400">
+                                                                    ₱{reservation.confirmedAmount.toLocaleString()}
+                                                                </td>
+
+                                                                <td className="whitespace-nowrap px-5 py-4 text-right font-semibold text-rose-600 dark:text-rose-400">
+                                                                    ₱{reservation.remainingBalance.toLocaleString()}
+                                                                </td>
+                                                            </tr>
+                                                        ))
+                                                    ) : (
+                                                        <tr>
+                                                            <td colSpan={5} className="px-5 py-10 text-center text-neutral-500">
+                                                                No outstanding reservation balances found.
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        {/* Modal Footer */}
+                                        <div className="flex justify-between border-t border-neutral-200 px-5 py-4 dark:border-neutral-800">
+                                            <p className="text-xs text-neutral-500">
+                                                {outstandingReservations.length} outstanding reservations
+                                            </p>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowOutstandingBreakdown(false)}
+                                                className="rounded-xl bg-[#6B1E28] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#581821] dark:bg-[#881337] dark:hover:bg-[#70102e]"
+                                            >
+                                                Close
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                        </div>
+                    )}
+
                     {/* Admin Quick Verification Queue */}
                     {viewMode === 'admin' && stats.pendingCount > 0 && (
                         <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 dark:border-amber-900/40 dark:bg-amber-950/20">
@@ -691,7 +1031,7 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                                                 <button
                                                     type="button"
                                                     disabled={!payment.proofImage}
-                                                    onClick={() => handleVerify(payment.id, 'Confirmed')}
+                                                    onClick={() => handleVerify(payment, 'Confirmed')}
                                                     className={`inline-flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold ${
                                                         payment.proofImage
                                                             ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'
@@ -708,7 +1048,7 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleVerify(payment.id, 'Rejected')}
+                                                    onClick={() => handleVerify(payment, 'Rejected')}
                                                     className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 active:scale-95 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-300"
                                                 >
                                                     <X className="size-3.5" />
@@ -724,6 +1064,16 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                     {/* Main Table Card */}
                     <div className="flex flex-col gap-4 rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-neutral-800 dark:bg-neutral-900">
                         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                            {viewMode === 'user' && (
+                                <div>
+                                    <h2 className="text-lg font-bold text-[#3A1A1F] dark:text-neutral-100">
+                                        Payment History
+                                    </h2>
+                                    <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                                        Review your submitted payment proofs and transaction records.
+                                    </p>
+                                </div>
+                            )}
                             {/* Status Filter Buttons */}
                             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
                                 {(['All', 'Confirmed', 'Pending', 'Rejected'] as const).map((status) => (
@@ -908,7 +1258,7 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                                                                 <button
                                                                     type="button"
                                                                     disabled={!p.proofImage}
-                                                                    onClick={() => handleVerify(p.id, 'Confirmed')}
+                                                                    onClick={() => handleVerify(p, 'Confirmed')}
                                                                     className={`rounded-lg p-1.5 ${
                                                                         p.proofImage
                                                                             ? 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50'
@@ -924,7 +1274,7 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                                                                 </button>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => handleVerify(p.id, 'Rejected')}
+                                                                    onClick={() => handleVerify(p, 'Rejected')}
                                                                     className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                                                                     title="Reject Payment"
                                                                 >
@@ -980,59 +1330,82 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                                         required
                                         value={uploadForm.bookingRef}
                                         onChange={(e) => {
-                                            const selectedReservation = customerReservations.find(
-                                                (reservation) => reservation.bookingRef === e.target.value,
+                                            const selectedReservation = eligibleReservations.find(
+                                                (reservation) => `B-${reservation.id}` === e.target.value,
+                                            );
+
+                                            const selectedPayments = selectedReservation?.payments ?? [];
+
+                                            const hasConfirmedPayment = selectedPayments.some(
+                                                (payment) => payment.status === 'confirmed',
                                             );
 
                                             setUploadForm({
                                                 ...uploadForm,
                                                 bookingRef: e.target.value,
-                                                amount: selectedReservation
-                                                    ? String(selectedReservation.amount)
-                                                    : uploadForm.amount,
+                                                paymentOption: hasConfirmedPayment
+                                                    ? 'balance'
+                                                    : selectedReservation?.allow_partial_payment
+                                                    ? 'downpayment'
+                                                    : 'full',
                                             });
                                         }}
                                         className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-800 focus:border-[#6B1E28] focus:bg-white focus:outline-none"
                                     >
                                         <option value="">Select a reservation</option>
 
-                                        {customerReservations.map((reservation) => (
+                                        {eligibleReservations.map((reservation) => (
                                             <option
-                                                key={reservation.bookingRef}
-                                                value={reservation.bookingRef}
+                                                key={reservation.id}
+                                                value={`B-${reservation.id}`}
                                             >
-                                                {reservation.bookingRef} — {reservation.description}
+                                                {`B-${reservation.id}`} — {reservation.venue?.name ?? 'Venue'} — {reservation.event_type}
                                             </option>
                                         ))}
                                     </select>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                <label className="mb-1 block font-semibold text-neutral-700 dark:text-neutral-300">
-                                    Exact Payment Amount (₱)
-                                </label>
+                                    <div>
+                                        <label className="mb-1 block font-semibold text-neutral-700 dark:text-neutral-300">
+                                            Payment Option
+                                        </label>
 
-                                <p className="mb-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-                                    You must enter the exact total amount required for this reservation.
-                                </p>
+                                        <select
+                                            value={uploadForm.paymentOption}
+                                            onChange={(e) =>
+                                                setUploadForm({
+                                                    ...uploadForm,
+                                                    paymentOption: e.target.value as
+                                                        | 'downpayment'
+                                                        | 'full'
+                                                        | 'balance',
+                                                })
+                                            }
+                                            className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-800 focus:border-[#6B1E28] focus:bg-white focus:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                                        >
+                                            {selectedUploadReservation &&
+                                            (selectedUploadReservation.payments ?? []).some(
+                                                (payment) => payment.status === 'confirmed',
+                                            ) ? (
+                                                <option value="balance">Remaining Balance</option>
+                                            ) : (
+                                                <>
+                                                    {selectedUploadReservation?.allow_partial_payment && (
+                                                        <option value="downpayment">
+                                                            Downpayment (
+                                                            {selectedUploadReservation.downpayment_percentage}%)
+                                                        </option>
+                                                    )}
+                                                    <option value="full">Full Payment</option>
+                                                </>
+                                            )}
+                                        </select>
 
-                                <input
-                                    type="number"
-                                    required
-                                    min="0.01"
-                                    step="0.01"
-                                    value={uploadForm.amount}
-                                    onChange={(e) =>
-                                        setUploadForm({
-                                            ...uploadForm,
-                                            amount: e.target.value,
-                                        })
-                                    }
-                                    placeholder="Enter exact amount"
-                                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-800 focus:border-[#6B1E28] focus:bg-white focus:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-                                />
-                            </div>
+                                        <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                            Amount: ₱{calculatedPaymentAmount.toLocaleString()}
+                                        </p>
+                                    </div>
                                     <div>
                                         <label className="mb-1 block font-semibold text-neutral-700 dark:text-neutral-300">
                                             Payment Method
@@ -1195,11 +1568,18 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
 
                                 {viewProofModal.proofImage && (
                                     <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
-                                        <img
-                                            src={viewProofModal.proofImage}
-                                            alt="Proof of payment"
-                                            className="h-48 w-full object-cover"
-                                        />
+                                        <a
+                                            href={viewProofModal.proofImage}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="block p-3 text-center text-sm font-semibold text-blue-600 underline hover:text-blue-800 dark:text-blue-400"
+                                        >
+                                            Open payment proof in a new tab
+                                        </a>
+
+                                        <p className="px-3 pb-3 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                                            View the uploaded receipt or PDF in your browser.
+                                        </p>
                                     </div>
                                 )}
 
@@ -1217,14 +1597,14 @@ const INITIAL_PAYMENTS: PaymentRecord[] = [
                                 <div className="mt-5 flex gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
                                     <button
                                         type="button"
-                                        onClick={() => handleVerify(viewProofModal.id, 'Confirmed')}
+                                        onClick={() => handleVerify(viewProofModal, 'Confirmed')}
                                         className="flex-1 rounded-xl bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700 active:scale-95"
                                     >
                                         Confirm Payment
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => handleVerify(viewProofModal.id, 'Rejected')}
+                                        onClick={() => handleVerify(viewProofModal, 'Rejected')}
                                         className="flex-1 rounded-xl border border-rose-200 bg-rose-50 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 active:scale-95 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-300"
                                     >
                                         Reject Slip

@@ -48,29 +48,30 @@ class VenueController extends Controller
     }
 
     public function welcome(): Response
-{
-    $venues = Venue::query()
-        ->where('available', true)
-        ->orderBy('name')
-        ->get()
-        ->map(function (Venue $venue) {
-            $venue->image = $this->imageUrl($venue->image);
+    {
+        $venues = Venue::query()
+            ->where('available', true)
+            ->orderBy('name')
+            ->get()
+            ->map(function (Venue $venue) {
+                $venue->image = $this->imageUrl($venue->image);
 
-            return $venue;
-        });
+                return $venue;
+            });
 
-    $packages = EventPackage::query()
-        ->where('available', true)
-        ->with('venues')
-        ->orderByDesc('popular')
-        ->orderBy('price')
-        ->get();
+        // Backend event package functionality.
+        $packages = EventPackage::query()
+            ->where('available', true)
+            ->with('venues')
+            ->orderByDesc('popular')
+            ->orderBy('price')
+            ->get();
 
-    return Inertia::render('welcome', [
-        'venues' => $venues,
-        'packages' => $packages,
-    ]);
-}
+        return Inertia::render('welcome', [
+            'venues' => $venues,
+            'packages' => $packages,
+        ]);
+    }
 
     public function index(): Response
     {
@@ -105,131 +106,168 @@ class VenueController extends Controller
     }
 
     public function store(Request $request): RedirectResponse
-{
-    $this->authorizeAdmin();
+    {
+        $this->authorizeAdmin();
 
-    $validated = $request->validate([
-        'name' => ['required', 'string', 'max:255'],
-        'description' => ['required', 'string'],
-        'category' => [
-            'required',
-            'in:Function Hall,Conference,Whole Venue',
-        ],
-        'minimum_capacity_pax' => ['required', 'integer', 'min:1'],
-        'maximum_capacity_pax' => [
-            'required',
-            'integer',
-            'min:1',
-            'gte:minimum_capacity_pax',
-        ],
-        'rate' => ['required', 'numeric', 'min:0'],
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['required', 'string'],
+            'category' => [
+                'required',
+                'in:Function Hall,Conference,Whole Venue',
+            ],
+            'minimum_capacity_pax' => ['required', 'integer', 'min:1'],
+            'maximum_capacity_pax' => [
+                'required',
+                'integer',
+                'min:1',
+                'gte:minimum_capacity_pax',
+            ],
+            'rate' => ['required', 'numeric', 'min:0'],
+            'rate_duration' => ['required', 'string', 'max:255'],
 
-        'minimum_booking_hours' => [
-            'required',
-            'integer',
-            'min:1',
-        ],
+            // Backend booking and extension pricing.
+            'minimum_booking_hours' => [
+                'required',
+                'integer',
+                'min:1',
+            ],
+            'extension_rate_per_hour' => [
+                'required',
+                'numeric',
+                'min:0',
+            ],
 
-        'extension_rate_per_hour' => [
-            'required',
-            'numeric',
-            'min:0',
-        ],
-        'inclusions' => ['required', 'array', 'min:1'],
-        'inclusions.*' => ['string', 'max:255'],
-        'note' => ['nullable', 'string'],
-        'image' => [
-            'nullable',
-            'image',
-            'mimes:jpeg,png,jpg,gif,webp',
-            'max:5120',
-        ],
-        'available' => ['sometimes', 'boolean'],
-    ]);
+            'inclusions' => ['required', 'array', 'min:1'],
+            'inclusions.*' => ['string', 'max:255'],
+            'note' => ['nullable', 'string'],
+            'image' => [
+                'nullable',
+                'image',
+                'mimes:jpeg,png,jpg,gif,webp',
+                'max:5120',
+            ],
+            'available' => ['sometimes', 'boolean'],
 
-    if ($request->hasFile('image')) {
-        $validated['image'] = $request->file('image')->store('venues', 'public');
-    }
+            // Test1 partial payment settings.
+            'allow_partial_payment' => ['required', 'boolean'],
+            'downpayment_percentage' => [
+                'exclude_if:allow_partial_payment,false',
+                'required',
+                'integer',
+                'between:1,99',
+            ],
+        ]);
 
-    Venue::create($validated);
+        $validated['allow_partial_payment'] =
+            $request->boolean('allow_partial_payment');
 
-    return back()->with('success', 'Venue added successfully.');
-}
-
-public function update(Request $request, Venue $venue): RedirectResponse
-{
-    $this->authorizeAdmin();
-
-    $validated = $request->validate([
-        'name' => ['required', 'string', 'max:255'],
-        'description' => ['required', 'string'],
-        'category' => [
-            'required',
-            'in:Function Hall,Conference,Whole Venue',
-        ],
-        'minimum_capacity_pax' => ['required', 'integer', 'min:1'],
-        'maximum_capacity_pax' => [
-            'required',
-            'integer',
-            'min:1',
-            'gte:minimum_capacity_pax',
-        ],
-        'rate' => ['required', 'numeric', 'min:0'],
-
-        'minimum_booking_hours' => [
-            'required',
-            'integer',
-            'min:1',
-        ],
-
-        'extension_rate_per_hour' => [
-            'required',
-            'numeric',
-            'min:0',
-        ],
-        'inclusions' => ['required', 'array', 'min:1'],
-        'inclusions.*' => ['string', 'max:255'],
-        'note' => ['nullable', 'string'],
-        'image' => [
-            'nullable',
-            'image',
-            'mimes:jpeg,png,jpg,gif,webp',
-            'max:5120',
-        ],
-        'available' => ['sometimes', 'boolean'],
-    ]);
-
-    /*
-     * Only replace the image if a NEW image was uploaded.
-     */
-    if ($request->hasFile('image')) {
-        /*
-         * Delete the old uploaded image.
-         *
-         * Do not delete old seeded /images/... files.
-         */
-        if (
-            $venue->image &&
-            ! str_starts_with($venue->image, '/') &&
-            ! str_starts_with($venue->image, 'http://') &&
-            ! str_starts_with($venue->image, 'https://')
-        ) {
-            Storage::disk('public')->delete($venue->image);
+        if (! $validated['allow_partial_payment']) {
+            $validated['downpayment_percentage'] = null;
         }
 
-        $validated['image'] = $request->file('image')->store('venues', 'public');
-    } else {
-        /*
-         * No new image was selected.
-         * Keep the existing image.
-         */
-        unset($validated['image']);
+        if ($request->hasFile('image')) {
+            $validated['image'] = $request->file('image')
+                ->store('venues', 'public');
+        }
+
+        Venue::create($validated);
+
+        return back()->with('success', 'Venue added successfully.');
     }
 
-    $venue->update($validated);
+    public function update(Request $request, Venue $venue): RedirectResponse
+    {
+        $this->authorizeAdmin();
 
-    return back()->with('success', 'Venue updated successfully.');
-}
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['required', 'string'],
+            'category' => [
+                'required',
+                'in:Function Hall,Conference,Whole Venue',
+            ],
+            'minimum_capacity_pax' => ['required', 'integer', 'min:1'],
+            'maximum_capacity_pax' => [
+                'required',
+                'integer',
+                'min:1',
+                'gte:minimum_capacity_pax',
+            ],
+            'rate' => ['required', 'numeric', 'min:0'],
+            'rate_duration' => ['required', 'string', 'max:255'],
+
+            // Backend booking and extension pricing.
+            'minimum_booking_hours' => [
+                'required',
+                'integer',
+                'min:1',
+            ],
+            'extension_rate_per_hour' => [
+                'required',
+                'numeric',
+                'min:0',
+            ],
+
+            'inclusions' => ['required', 'array', 'min:1'],
+            'inclusions.*' => ['string', 'max:255'],
+            'note' => ['nullable', 'string'],
+            'image' => [
+                'nullable',
+                'image',
+                'mimes:jpeg,png,jpg,gif,webp',
+                'max:5120',
+            ],
+            'available' => ['sometimes', 'boolean'],
+
+            // Test1 partial payment settings.
+            'allow_partial_payment' => ['required', 'boolean'],
+            'downpayment_percentage' => [
+                'exclude_if:allow_partial_payment,false',
+                'required',
+                'integer',
+                'between:1,99',
+            ],
+        ]);
+
+        $validated['allow_partial_payment'] =
+            $request->boolean('allow_partial_payment');
+
+        if (! $validated['allow_partial_payment']) {
+            $validated['downpayment_percentage'] = null;
+        }
+
+        /*
+         * Only replace the image if a NEW image was uploaded.
+         */
+        if ($request->hasFile('image')) {
+            /*
+             * Delete the old uploaded image.
+             * Do not delete old seeded /images/... files.
+             */
+            if (
+                $venue->image &&
+                ! str_starts_with($venue->image, '/') &&
+                ! str_starts_with($venue->image, 'http://') &&
+                ! str_starts_with($venue->image, 'https://')
+            ) {
+                Storage::disk('public')->delete($venue->image);
+            }
+
+            $validated['image'] = $request->file('image')
+                ->store('venues', 'public');
+        } else {
+            /*
+             * No new image was selected.
+             * Keep the existing image.
+             */
+            unset($validated['image']);
+        }
+
+        $venue->update($validated);
+
+        return back()->with('success', 'Venue updated successfully.');
+    }
 
     public function destroy(Venue $venue): RedirectResponse
     {

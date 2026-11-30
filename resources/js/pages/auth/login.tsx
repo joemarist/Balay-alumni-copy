@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { ArrowRight, Leaf, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck, UserCheck } from 'lucide-react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
@@ -8,7 +8,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { home, register } from '@/routes';
+import { startNextGuestSession } from '@/lib/guest-store';
+import adminStaffRoutes from '@/routes/admin-staff';
+import guestRoutes from '@/routes/guest';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 
@@ -22,40 +24,20 @@ export default function Login({ status, canResetPassword }: Props) {
         <>
             <Head title="Log in" />
 
-            <div className="space-y-5">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#7d1933] text-white shadow-lg shadow-[#7d1933]/20">
-                            <Leaf size={18} />
-                        </span>
-                        <div>
-                            <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#8c6e73]">
-                                Member access
-                            </p>
-                            <p className="font-serif text-xl text-[#32191e]">
-                                Balay Alumni
-                            </p>
-                        </div>
-                    </div>
-                    <Link
-                        href={home()}
-                        className="inline-flex items-center gap-2 rounded-full border border-[#eadfd9] bg-white px-3 py-1.5 text-xs font-semibold text-[#7d1933] transition hover:bg-[#fff6f5]"
-                    >
-                        Back home
-                    </Link>
-                </div>
-
-
+            <div className="space-y-2.5">
                 <Form
                     {...store.form()}
                     resetOnSuccess={['password']}
-                    className="flex flex-col gap-5"
+                    className="flex flex-col gap-2.5"
                 >
                     {({ processing, errors }) => (
                         <>
-                            <div className="grid gap-5">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="email" className="text-sm font-medium text-[#4b2f34]">
+                            <div className="grid gap-2.5">
+                                <div className="grid gap-1">
+                                    <Label
+                                        htmlFor="email"
+                                        className="text-xs font-medium text-[#4b2f34]"
+                                    >
                                         Email address
                                     </Label>
                                     <Input
@@ -67,24 +49,27 @@ export default function Login({ status, canResetPassword }: Props) {
                                         tabIndex={1}
                                         autoComplete="email"
                                         placeholder="email@example.com"
-                                        className="h-11 rounded-xl border-[#eadfd9] bg-white px-3.5 text-sm text-[#27191b] shadow-sm transition focus-visible:border-[#7d1933] focus-visible:ring-[#7d1933]/20"
+                                        className="h-9.5 rounded-xl border-[#eadfd9] bg-white px-3.5 text-sm text-[#27191b] shadow-2xs transition-all duration-200 focus-visible:border-[#7d1933] focus-visible:ring-[#7d1933]/20"
                                     />
                                     {errors.email && (
-                                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 animate-in fade-in duration-200">
                                             {errors.email}
                                         </div>
                                     )}
                                 </div>
 
-                                <div className="grid gap-2">
+                                <div className="grid gap-1">
                                     <div className="flex items-center">
-                                        <Label htmlFor="password" className="text-sm font-medium text-[#4b2f34]">
+                                        <Label
+                                            htmlFor="password"
+                                            className="text-xs font-medium text-[#4b2f34]"
+                                        >
                                             Password
                                         </Label>
                                         {canResetPassword && (
                                             <TextLink
                                                 href={request()}
-                                                className="ml-auto text-xs font-medium text-[#7d1933]"
+                                                className="ml-auto text-xs font-medium text-[#7d1933] transition hover:text-[#5e1227]"
                                                 tabIndex={5}
                                             >
                                                 Forgot password?
@@ -98,56 +83,94 @@ export default function Login({ status, canResetPassword }: Props) {
                                         tabIndex={2}
                                         autoComplete="current-password"
                                         placeholder="Password"
-                                        className="h-11 rounded-xl border-[#eadfd9] bg-white px-3.5 text-sm text-[#27191b] shadow-sm transition focus-visible:border-[#7d1933] focus-visible:ring-[#7d1933]/20"
+                                        className="h-9.5 rounded-xl border-[#eadfd9] bg-white px-3.5 text-sm text-[#27191b] shadow-2xs transition-all duration-200 focus-visible:border-[#7d1933] focus-visible:ring-[#7d1933]/20"
                                     />
                                     <InputError message={errors.password} />
                                 </div>
 
-                                <div className="flex items-center space-x-3 rounded-xl border border-[#f0e2e1] bg-[#fffaf9] px-3 py-2.5">
-                                    <Checkbox
-                                        id="remember"
-                                        name="remember"
-                                        tabIndex={3}
-                                        className="border-[#d4b8bc] data-[state=checked]:bg-[#7d1933] data-[state=checked]:border-[#7d1933]"
-                                    />
-                                    <Label htmlFor="remember" className="text-sm text-[#4b2f34]">
-                                        Remember me
-                                    </Label>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center space-x-2">
+                                        <Checkbox
+                                            id="remember"
+                                            name="remember"
+                                            tabIndex={3}
+                                            className="border-[#d4b8bc] data-[state=checked]:border-[#7d1933] data-[state=checked]:bg-[#7d1933]"
+                                        />
+                                        <Label
+                                            htmlFor="remember"
+                                            className="text-xs text-[#4b2f34]"
+                                        >
+                                            Remember me
+                                        </Label>
+                                    </div>
                                 </div>
 
                                 <Button
                                     type="submit"
-                                    className="mt-2 h-11 w-full rounded-xl bg-[#7d1933] text-sm font-bold text-white shadow-lg shadow-[#7d1933]/20 transition hover:bg-[#5e1227]"
+                                    className="group h-9.5 w-full cursor-pointer rounded-xl bg-[#7d1933] text-sm font-bold text-white shadow-md shadow-[#7d1933]/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#5e1227] active:scale-[0.98]"
                                     tabIndex={4}
                                     disabled={processing}
                                     data-test="login-button"
                                 >
                                     {processing && <Spinner />}
                                     Log in
-                                    {!processing && <ArrowRight size={16} className="ml-2" />}
+                                    {!processing && (
+                                        <ArrowRight
+                                            size={16}
+                                            className="ml-2 transition-transform duration-200 group-hover:translate-x-1"
+                                        />
+                                    )}
                                 </Button>
-                            </div>
-
-                            <div className="rounded-2xl border border-[#eadfd9] bg-[#fffaf9] p-3 text-center text-sm text-[#765f63]">
-                                Don’t have an account?{' '}
-                                <TextLink href={register()} tabIndex={5} className="font-semibold text-[#7d1933]">
-                                    Create one
-                                </TextLink>
                             </div>
                         </>
                     )}
                 </Form>
 
-                <div className="flex items-start gap-3 rounded-2xl border border-[#d8d1ab] bg-[#f8f4e8] p-3 text-left text-sm text-[#5f5035]">
-                    <ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#8b7d3d]" />
-                    <span>
-                        Secure access for alumni, staff, and event organizers.
-                    </span>
+                {/* Guest Access Section (Separate Container) */}
+                <div className="space-y-1.5 rounded-2xl border border-[#e6d1d4] bg-white p-2.5 shadow-2xs transition-all duration-300 hover:border-[#d4aeb4]">
+                    <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#7d1933]">
+                            Visiting without an account?
+                        </span>
+                        <span className="rounded-full bg-[#F7E3E0] px-2 py-0.5 text-[10px] font-semibold text-[#7d1933]">
+                            No password needed
+                        </span>
+                    </div>
+
+                    <Link
+                        href={guestRoutes.portal()}
+                        onClick={() => startNextGuestSession()}
+                        data-test="guest-login-button"
+                        className="group flex h-9 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#7d1933] bg-[#fff6f5] px-4 text-xs font-bold text-[#7d1933] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#7d1933] hover:text-white hover:shadow-md active:scale-[0.98]"
+                    >
+                        <UserCheck size={14} />
+                        Login as Guest
+                        <ArrowRight
+                            size={13}
+                            className="transition-transform duration-200 group-hover:translate-x-1"
+                        />
+                    </Link>
+                </div>
+
+                {/* Admin & Staff Portal Section (Separate Container) */}
+                <div className="rounded-2xl border border-[#eadfd9] bg-[#fffaf9] p-1.5">
+                    <Link
+                        href={adminStaffRoutes.login()}
+                        data-test="admin-staff-login-button"
+                        className="group flex h-8.5 w-full items-center justify-center gap-2 rounded-xl border border-[#eadfd9] bg-white px-4 text-xs font-semibold text-[#4b2f34] shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#7d1933] hover:text-[#7d1933] active:scale-[0.98]"
+                    >
+                        <ShieldCheck size={14} className="text-[#7d1933]" />
+                        Login as Admin / Staff
+                        <ArrowRight
+                            size={13}
+                            className="transition-transform duration-200 group-hover:translate-x-1"
+                        />
+                    </Link>
                 </div>
             </div>
 
             {status && (
-                <div className="mt-5 rounded-xl border border-[#d7f0dd] bg-[#edf9ef] px-3 py-2 text-center text-sm font-medium text-[#235b38]">
+                <div className="mt-3 rounded-xl border border-[#d7f0dd] bg-[#edf9ef] px-3 py-2 text-center text-xs font-medium text-[#235b38]">
                     {status}
                 </div>
             )}

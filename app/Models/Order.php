@@ -15,6 +15,8 @@ class Order extends Model
 
     protected $fillable = [
         'user_id',
+        'guest_name',
+        'guest_phone',
         'status',
         'payment_status',
         'payment_method',
@@ -47,5 +49,10 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function customerName(): string
+    {
+        return $this->user?->name ?? $this->guest_name ?? 'Guest';
     }
 }

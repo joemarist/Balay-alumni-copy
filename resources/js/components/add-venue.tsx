@@ -18,6 +18,8 @@ export type AdminVenue = {
     note?: string;
     image?: string;
     available: boolean;
+    allowPartialPayment: boolean;
+    downpaymentPercentage: number | null;
 };
 
 export type VenueFormValues = Omit<AdminVenue, 'id' | 'image'> & {
@@ -43,6 +45,8 @@ function emptyFormState() {
         image: '',
         imageFile: null as File | null,
         available: true,
+        allowPartialPayment: false,
+        downpaymentPercentage: '30',
     };
 }
 
@@ -62,6 +66,8 @@ function venueToFormState(venue: AdminVenue) {
         image: venue.image ?? '',
         imageFile: null as File | null,
         available: venue.available,
+        allowPartialPayment: venue.allowPartialPayment ?? false,
+        downpaymentPercentage: String(venue.downpaymentPercentage ?? 30),
     };
 }
 
@@ -107,6 +113,9 @@ function getMissingFields(form: ReturnType<typeof emptyFormState>): string[] {
         missing.push('Base Rate / Price')
     }
 
+    if (!form.rateDuration.trim()) {
+        missing.push('Rate Duration');
+    }
     if (
         !form.minimumBookingHours ||
         Number(form.minimumBookingHours) <= 0
@@ -123,6 +132,18 @@ function getMissingFields(form: ReturnType<typeof emptyFormState>): string[] {
 
     if (!form.inclusionsText.trim()) {
         missing.push('Highlighted Features / Inclusions')
+    }
+    if (form.allowPartialPayment) {
+        const percentage = Number(form.downpaymentPercentage);
+
+        if (
+            !form.downpaymentPercentage ||
+            !Number.isInteger(percentage) ||
+            percentage < 1 ||
+            percentage > 99
+        ) {
+            missing.push('Downpayment Percentage (1–99%)');
+        }
     }
 
     return missing;
@@ -146,7 +167,9 @@ function formsAreEqual(
         a.note === b.note &&
         a.image === b.image &&
         a.imageFile === b.imageFile &&
-        a.available === b.available
+        a.available === b.available &&
+        a.allowPartialPayment === b.allowPartialPayment &&
+        a.downpaymentPercentage === b.downpaymentPercentage
     );
 }
 
@@ -198,6 +221,10 @@ export function VenueFormModal({
             image: form.image || undefined,
             imageFile: form.imageFile,
             available: form.available,
+            allowPartialPayment: form.allowPartialPayment,
+            downpaymentPercentage: form.allowPartialPayment
+                ? Number(form.downpaymentPercentage)
+                : null,
         };
 
         onSubmit(values);
@@ -321,6 +348,21 @@ export function VenueFormModal({
                                     className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:bg-white focus:outline-none"
                                 />
                             </div>
+                        </div>
+                        <div>
+                            <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                                Rate Duration
+                            </label>
+
+                            <input
+                                type="text"
+                                value={form.rateDuration}
+                                onChange={(event) =>
+                                    updateField('rateDuration', event.target.value)
+                                }
+                                placeholder="e.g. 4 hours use"
+                                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:outline-none"
+                            />
                         </div>
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -466,6 +508,70 @@ export function VenueFormModal({
                             </p>
                         )}
                     </div>
+                        {/* Partial Payment Settings */}
+                        <div className="rounded-lg border border-neutral-200 p-4">
+                            <div className="flex items-center justify-between gap-4">
+                                <div>
+                                    <span className="block text-sm font-medium text-neutral-700">
+                                        Allow Partial Payments
+                                    </span>
+                                    <span className="block text-xs text-neutral-400">
+                                        Allow customers to pay a downpayment instead of the full amount.
+                                    </span>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        updateField('allowPartialPayment', !form.allowPartialPayment)
+                                    }
+                                    aria-label="Toggle partial payments"
+                                    aria-pressed={form.allowPartialPayment}
+                                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                                        form.allowPartialPayment ? 'bg-emerald-500' : 'bg-neutral-300'
+                                    }`}
+                                >
+                                    <span
+                                        className={`absolute left-0 top-0.5 size-5 rounded-full bg-white transition-transform ${
+                                            form.allowPartialPayment
+                                                ? 'translate-x-[22px]'
+                                                : 'translate-x-0.5'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+
+                            {form.allowPartialPayment && (
+                                <div className="mt-4">
+                                    <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                                        Required Downpayment (%)
+                                    </label>
+
+                                    <div className="relative">
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={99}
+                                            step={1}
+                                            value={form.downpaymentPercentage}
+                                            onChange={(event) =>
+                                                updateField('downpaymentPercentage', event.target.value)
+                                            }
+                                            className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 pr-10 text-sm text-neutral-700 focus:border-[#6B1E28] focus:outline-none"
+                                            placeholder="30"
+                                        />
+
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-neutral-400">
+                                            %
+                                        </span>
+                                    </div>
+
+                                    <p className="mt-1 text-xs text-neutral-400">
+                                        Customers can choose between this downpayment and full payment.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
 
                         <label className="flex items-center justify-between rounded-lg border border-neutral-200 px-4 py-3">
                             <span>
