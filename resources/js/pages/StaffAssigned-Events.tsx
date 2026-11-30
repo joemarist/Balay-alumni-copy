@@ -11,7 +11,7 @@ import {
     Search,
     Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 type PrepStage = 'Not Started' | 'In Progress' | 'Ready';
 
@@ -42,8 +42,6 @@ type AssignedEvent = {
 type Props = {
     events: AssignedEvent[];
 };
-
-const STAGES: PrepStage[] = ['Not Started', 'In Progress', 'Ready'];
 
 export default function AssignedEvents({ events }: Props) {
     const [activeTab, setActiveTab] = useState<'All' | PrepStage>('All');
@@ -219,7 +217,7 @@ export default function AssignedEvents({ events }: Props) {
     );
 }
 
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+function StatCard({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
     return (
         <div className="flex items-center gap-3.5 rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-neutral-800 dark:bg-neutral-900">
             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#F7E3E0] text-[#6B1E28] dark:bg-[#6B1E28]/20 dark:text-[#F7E3E0]">{icon}</div>
