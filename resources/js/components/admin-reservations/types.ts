@@ -28,6 +28,7 @@ export type AdminReservation = {
     paymentMethod: string;
     specialRequests: string;
     staffNotes: string;
+    venuePrepared: boolean;
     totalAmount: number;
     status: string;
     createdAt: string;

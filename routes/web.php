@@ -13,6 +13,7 @@ use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\GuestCafeController;
 use App\Http\Controllers\GuestReservationController;
 use App\Http\Controllers\AdminGuestReservationController;
+use App\Http\Controllers\StaffAssignedEventsController;
 
 
 /*
@@ -300,8 +301,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('staff-dashboard', 'StaffDashboard')
         ->name('staff.dashboard');
 
-    Route::inertia('assigned-events', 'StaffAssigned-Events')
+    Route::get('assigned-events', [StaffAssignedEventsController::class, 'index'])
         ->name('events');
+
+    Route::patch('assigned-events/{guestReservation}/checklist', [StaffAssignedEventsController::class, 'updateChecklist'])
+        ->name('events.checklist');
 
     Route::get('staff-cafe', [OrderController::class, 'staffIndex'])
         ->name('staff.cafe');

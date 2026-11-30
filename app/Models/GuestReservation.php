@@ -28,6 +28,8 @@ class GuestReservation extends Model
         'payment_method',
         'special_requests',
         'staff_notes',
+        'preparation_checklist',
+        'venue_prepared_at',
         'total_amount',
         'status',
     ];
@@ -37,6 +39,8 @@ class GuestReservation extends Model
         return [
             'event_date' => 'date',
             'selected_addons' => 'array',
+            'preparation_checklist' => 'array',
+            'venue_prepared_at' => 'datetime',
             'duration_hours' => 'float',
             'extension_hours' => 'float',
             'total_amount' => 'float',

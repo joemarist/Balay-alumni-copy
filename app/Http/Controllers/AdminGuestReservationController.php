@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -105,7 +106,30 @@ class AdminGuestReservationController extends Controller
             $this->assertCanApprove($guestReservation);
         }
 
-        $guestReservation->update(['status' => $status]);
+        $updates = [
+            'status' => $status,
+            'venue_prepared_at' => in_array($status, ['Approved', 'Completed'], true) ? $guestReservation->venue_prepared_at : null,
+        ];
+
+        if ($status === 'Approved' && empty($guestReservation->preparation_checklist)) {
+            $lines = preg_split('/\\r\\n|\\r|\\n/', trim((string) $guestReservation->special_requests)) ?: [];
+            $items = collect($lines)
+                ->map(fn (string $line) => trim(preg_replace('/^[-*•]\\s*/u', '', $line)))
+                ->filter()
+                ->values();
+
+            if ($items->isEmpty()) {
+                $items = collect(['Complete standard venue setup and final inspection.']);
+            }
+
+            $updates['preparation_checklist'] = $items->map(fn (string $text) => [
+                'id' => (string) Str::uuid(),
+                'text' => $text,
+                'done' => false,
+            ])->all();
+        }
+
+        $guestReservation->update($updates);
 
         return back();
     }
