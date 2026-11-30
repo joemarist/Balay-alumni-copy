@@ -1,7 +1,7 @@
 import {
     Calendar,
     Check,
-    Clock,
+    Clock,\n    CheckCircle2,
     Copy,
     CreditCard,
     Mail,
@@ -256,6 +256,11 @@ export function ReservationTicket({
                             {reservation.specialRequests}
                         </div>
                     )}
+                </div>
+
+                <div className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${reservation.venuePrepared ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                    {reservation.venuePrepared ? <CheckCircle2 className="size-4" /> : <Clock className="size-4" />}
+                    {reservation.venuePrepared ? 'Venue Prepared — ready for your event' : 'Venue Preparation in Progress'}
                 </div>
 
                 {/* Money breakdown and payment proof button */}

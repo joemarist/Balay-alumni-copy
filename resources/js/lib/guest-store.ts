@@ -83,7 +83,7 @@ export type GuestReservationRequest = {
     paymentMethod: 'GCash' | 'Bank Transfer' | 'Cash at Venue';
     specialRequests: string;
     totalAmount: number;
-    status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Completed';
+    status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Completed';\n    venuePrepared: boolean;
     paymentStatus: 'Unpaid' | 'Pending' | 'Confirmed' | 'Rejected';
     payments: GuestPaymentSubmission[];
     createdAt: string;
