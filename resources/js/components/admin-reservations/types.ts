@@ -27,7 +27,8 @@ export type AdminReservation = {
     selectedAddons: { name: string; price: number }[];
     paymentMethod: string;
     specialRequests: string;
-    staffNotes: string;\n    venuePrepared: boolean;
+    staffNotes: string;
+    venuePrepared: boolean;
     totalAmount: number;
     status: string;
     createdAt: string;
