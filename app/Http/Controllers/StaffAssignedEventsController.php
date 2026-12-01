@@ -48,6 +48,8 @@ class StaffAssignedEventsController extends Controller
         $checked = array_values(array_diff($completed, $previous));
         $unchecked = array_values(array_diff($previous, $completed));
 
+        $guestReservation->update(['completed_inclusions' => $completed]);
+
         if ($checked !== [] || $unchecked !== []) {
             $labels = collect($this->checklistItems($guestReservation))->keyBy('key');
             AdminAudit::record($request, 'Assigned Events', 'Updated event preparation checklist', $guestReservation, [
@@ -60,8 +62,6 @@ class StaffAssignedEventsController extends Controller
                 'unchecked_count' => count($unchecked),
             ]);
         }
-
-        $guestReservation->update(['completed_inclusions' => $completed]);
 
         return back();
     }
