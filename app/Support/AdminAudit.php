@@ -27,11 +27,21 @@ class AdminAudit
             return;
         }
 
+        $subjectLabel = match (true) {
+            $subject instanceof \App\Models\Venue => $subject->name,
+            $subject instanceof \App\Models\GuestReservation => 'Reservation ' . $subject->reference_code,
+            $subject instanceof \App\Models\GuestReservationPayment => 'Payment #' . $subject->getKey(),
+            $subject instanceof \App\Models\VenueBlock => 'Blocked date ' . $subject->block_date?->format('Y-m-d'),
+            $subject !== null => class_basename($subject) . ' #' . $subject->getKey(),
+            default => $action,
+        };
+
         $logger = activity('admin-audit')
             ->causedBy($user)
             ->withProperties([
                 'page' => $page,
                 'action' => $action,
+                'subject_label' => $subjectLabel,
                 'old' => $old,
                 'attributes' => $attributes,
                 'details' => $details,
