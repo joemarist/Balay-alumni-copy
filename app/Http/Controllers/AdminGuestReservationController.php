@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\GuestReservationResource;
 use App\Models\GuestReservation;
 use App\Models\GuestReservationPayment;
+use App\Support\AdminAudit;
 use App\Models\VenueBlock;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,7 +57,7 @@ class AdminGuestReservationController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        $filename = 'balay_reservations_' . now()->format('Y-m-d') . '.csv';
+        AdminAudit::record($request, 'Reservations', 'Exported reservations', null, [], [], 'exported', [\n            'record_count' => $reservations->count(),\n            'filters' => $this->filters($request),\n        ]);\n\n        $filename = 'balay_reservations_' . now()->format('Y-m-d') . '.csv';
 
         return response()->streamDownload(function () use ($reservations) {
             $output = fopen('php://output', 'w');
@@ -100,6 +101,7 @@ class AdminGuestReservationController extends Controller
             'status' => ['required', Rule::in(self::STATUSES)],
         ]);
 
+        $previousStatus = $guestReservation->status;
         $status = $data['status'];
 
         DB::transaction(function () use ($request, $guestReservation, $status) {
@@ -132,6 +134,14 @@ class AdminGuestReservationController extends Controller
             }
         });
 
+        if ($previousStatus !== $status) {
+            AdminAudit::record($request, 'Reservations', 'Changed reservation status', $guestReservation, [
+                'status' => $previousStatus,
+            ], [
+                'status' => $status,
+            ], 'updated', ['reference' => $guestReservation->reference_code]);
+        }
+
         return back();
     }
 
@@ -143,7 +153,17 @@ class AdminGuestReservationController extends Controller
             'staff_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $guestReservation->update(['staff_notes' => $data['staff_notes'] ?? null]);
+        $previousNotes = (string) ($guestReservation->staff_notes ?? '');
+        $nextNotes = (string) ($data['staff_notes'] ?? '');
+        $guestReservation->update(['staff_notes' => $nextNotes]);
+
+        if ($previousNotes !== $nextNotes) {
+            AdminAudit::record($request, 'Reservations', 'Updated internal reservation note', $guestReservation, [
+                'note_changed' => $previousNotes !== '',
+            ], [
+                'note_changed' => $nextNotes !== '',
+            ], 'updated', ['reference' => $guestReservation->reference_code]);
+        }
 
         return back();
     }
