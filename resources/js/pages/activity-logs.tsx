@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Activity, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Search, ShieldCheck, UserRound, X } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 
 type Level = 'info' | 'warning' | 'danger' | 'success';
 type Log = { id: string; timestamp: string; causer: string; causerRole: string; subject: string; action: string; description: string; event: string; level: Level; properties: string };
