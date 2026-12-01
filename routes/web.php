@@ -26,6 +26,9 @@ use App\Http\Controllers\AdminGuestPaymentController;
 
 Route::get('/', [VenueController::class, 'welcome'])->name('home');
 
+// Public image endpoint for uploaded venue photos (does not depend on storage:link).
+Route::get('/venue-images/{venue}', [VenueController::class, 'image'])->name('venues.image');
+
 // GUEST PORTAL & GUEST LOGIN (Frontend UI Routes per Guest QR Customer Portal Spec)
 Route::inertia('/guest-login', 'auth/GuestLogin')->name('guest.login');
 Route::inertia('/admin-staff-login', 'auth/AdminStaffLogin')->name('admin-staff.login');
