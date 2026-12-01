@@ -39,6 +39,10 @@ export function VenueCard({ venue, onBook }: Props) {
                     src={venue.image || '/images/venue/venue-functionhall.png'}
                     alt={venue.name}
                     className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                    onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = '/images/venue/venue-functionhall.png';
+                    }}
                 />
                 <span className="absolute left-3 top-3 rounded-full bg-[#6B1E28] px-3 py-1 text-xs font-medium text-white shadow-xs">
                     {venue.category}
