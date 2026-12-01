@@ -495,11 +495,11 @@ function formatReservationStatus(
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <h1 className="font-serif text-2xl font-bold tracking-tight text-[#3A1A1F] sm:text-3xl dark:text-neutral-100">
-                                {viewMode === 'admin' ? 'Payment Ledger & Verification' : 'My Payments & Transactions'}
+                                {viewMode === 'admin' ? 'Confirmed Payment Ledger' : 'My Payments & Transactions'}
                             </h1>
                             <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
                                 {viewMode === 'admin'
-                                    ? 'Verify customer proof of payments, monitor revenue, and track cashflow.'
+                                    ? 'View successful payments from approved reservations and monitor collected revenue.'
                                     : 'Manage venue reservation payments, upload receipts, and check verification status.'}
                             </p>
                         </div>
