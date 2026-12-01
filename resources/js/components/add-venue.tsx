@@ -539,21 +539,23 @@ export function VenueFormModal({
                                                 >
                                                     Replace
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setForm((current) => ({
-                                                            ...current,
-                                                            image: mode === 'edit' ? initialVenue?.image ?? '' : '',
-                                                            imageFile: null,
-                                                        }));
-                                                        setImageError('');
-                                                        if (imageInputRef.current) imageInputRef.current.value = '';
-                                                    }}
-                                                    className="text-xs font-semibold hover:underline"
-                                                >
-                                                    Remove
-                                                </button>
+                                                {form.imageFile && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setForm((current) => ({
+                                                                ...current,
+                                                                image: mode === 'edit' ? initialVenue?.image ?? '' : '',
+                                                                imageFile: null,
+                                                            }));
+                                                            setImageError('');
+                                                            if (imageInputRef.current) imageInputRef.current.value = '';
+                                                        }}
+                                                        className="text-xs font-semibold hover:underline"
+                                                    >
+                                                        Undo change
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
