@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePoll } from '@inertiajs/react';
 import {
     AlertCircle,
     CalendarDays,
@@ -52,6 +52,7 @@ const STAGES: Array<'All' | PrepStage> = [
 ];
 
 export default function AssignedEvents({ events }: Props) {
+    usePoll(10000);
     const [activeTab, setActiveTab] = useState<'All' | PrepStage>('All');
     const [searchQuery, setSearchQuery] = useState('');
     const [savingId, setSavingId] = useState<number | null>(null);
