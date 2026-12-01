@@ -89,7 +89,7 @@ export default function AdminVenues() {
     function handleToggleAvailability(id: number) {
         router.patch(
             `/venues/${id}/availability`,
-            {},
+            { audit_page: 'Venues' },
             {
                 preserveScroll: true,
                 onSuccess: () => {
