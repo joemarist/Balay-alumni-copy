@@ -281,7 +281,7 @@ export function ReservationTicket({
                         Venue: {reservation.venueReady ? 'Ready' : 'Not Ready'}
                     </span>
                     <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${paymentBadge.className}`
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${paymentBadge.className}`}
                     >
                         {paymentBadge.text}
                     </span>
