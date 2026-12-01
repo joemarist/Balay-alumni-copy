@@ -57,7 +57,10 @@ class AdminGuestReservationController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        AdminAudit::record($request, 'Reservations', 'Exported reservations', null, [], [], 'exported', [\n            'record_count' => $reservations->count(),\n            'filters' => $this->filters($request),\n        ]);\n\n        $filename = 'balay_reservations_' . now()->format('Y-m-d') . '.csv';
+        AdminAudit::record($request, 'Reservations', 'Exported reservations', null, [], [], 'exported', [\n            'record_count' => $reservations->count(),\n            'filters' => $this->filters($request),
+        ]);
+
+        $filename = 'balay_reservations_' . now()->format('Y-m-d') . '.csv';
 
         return response()->streamDownload(function () use ($reservations) {
             $output = fopen('php://output', 'w');
