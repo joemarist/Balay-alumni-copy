@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\EventPackage;
 use App\Models\GuestReservation;
 use App\Models\GuestReservationPayment;
 use App\Models\VenueBlock;
@@ -82,6 +83,7 @@ class ActivityLogController extends Controller
             $subjectName = match (true) {
                 $subject instanceof User => $subject->name,
                 $subject instanceof Venue => $subject->name,
+                $subject instanceof EventPackage => $subject->name,
                 $subject instanceof GuestReservation => 'Reservation ' . $subject->reference_code,
                 $subject instanceof GuestReservationPayment => 'Payment #' . $subject->getKey(),
                 $subject instanceof VenueBlock => 'Blocked date ' . $subject->block_date?->format('Y-m-d'),
@@ -159,7 +161,7 @@ class ActivityLogController extends Controller
                 $properties = $log->properties?->toArray() ?? [];
                 $subjectLabel = data_get($properties, 'subject_label');
 
-                if ($subject instanceof User || $subject instanceof Venue) {
+                if ($subject instanceof User || $subject instanceof Venue || $subject instanceof EventPackage) {
                     $subjectLabel = $subject->name;
                 } elseif ($subject instanceof GuestReservation) {
                     $subjectLabel = 'Reservation ' . $subject->reference_code;
