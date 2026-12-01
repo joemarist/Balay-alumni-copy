@@ -80,7 +80,7 @@ class ActivityLogController extends Controller
 
             return [
                 'id' => (string) $log->id,
-                'timestamp' => $log->created_at?->format('Y-m-d h:i:s A'),
+                'timestamp' => $log->created_at?->timezone('Asia/Manila')->format('Y-m-d h:i:s A'),
                 'causer' => $causerName,
                 'causerRole' => $causerRole,
                 'subject' => $subjectName,
@@ -89,7 +89,7 @@ class ActivityLogController extends Controller
                     ? data_get($properties, 'page') . ' · ' . $log->description
                     : $log->description,
                 'level' => $level,
-                'properties' => $log->attribute_changes?->toJson() ?? $log->properties?->toJson() ?? '{}',
+                'properties' => $log->properties?->toJson() ?? '{}',
             ];
         });
 
