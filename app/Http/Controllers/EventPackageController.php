@@ -16,7 +16,7 @@ class EventPackageController extends Controller
 {
     private function auditSnapshot(EventPackage $package): array
     {
-        $package->loadMissing('venues');
+        $package->load('venues');
 
         return [
             'name' => $package->name,
