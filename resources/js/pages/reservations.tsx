@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePoll } from '@inertiajs/react';
 import {
     Ban,
     CalendarCheck,
@@ -43,6 +43,8 @@ export default function Reservations({
     counts,
     filters,
 }: Props) {
+    usePoll(10000);
+
     const [search, setSearch] = useState(filters.search);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [isUpdating, setIsUpdating] = useState(false);
