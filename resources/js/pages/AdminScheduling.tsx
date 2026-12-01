@@ -108,7 +108,7 @@ export default function AdminScheduling() {
     // Server actions
 
     const toggleVenue = (id: number) => {
-        router.patch(`/venues/${id}/availability`, {}, {
+        router.patch(`/venues/${id}/availability`, { audit_page: 'Scheduling' }, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => showToast('Venue availability updated successfully.'),
