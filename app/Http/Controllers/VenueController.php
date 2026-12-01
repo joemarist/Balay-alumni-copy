@@ -364,7 +364,7 @@ class VenueController extends Controller
         return back()->with('success', 'Venue updated successfully.');
     }
 
-    public function destroy(Venue $venue): RedirectResponse
+    public function destroy(Request $request, Venue $venue): RedirectResponse
     {
         $this->authorizeAdmin();
 
@@ -384,7 +384,7 @@ class VenueController extends Controller
         return back()->with('success', 'Venue deleted successfully.');
     }
 
-    public function toggleAvailability(Venue $venue): RedirectResponse
+    public function toggleAvailability(Request $request, Venue $venue): RedirectResponse
     {
         $this->authorizeAdmin();
 
