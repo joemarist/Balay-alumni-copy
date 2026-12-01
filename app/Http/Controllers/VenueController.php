@@ -102,7 +102,7 @@ class VenueController extends Controller
         $venues = Venue::orderBy('name')
             ->get()
             ->map(function (Venue $venue) {
-                $venue->image = $this->imageUrl($venue->image);
+                $venue->image = $this->imageUrl($venue);
 
                 return $venue;
             });
@@ -119,7 +119,7 @@ class VenueController extends Controller
         $venues = Venue::orderBy('name')
             ->get()
             ->map(function (Venue $venue) {
-                $venue->image = $this->imageUrl($venue->image);
+                $venue->image = $this->imageUrl($venue);
 
                 return $venue;
             });
