@@ -27,13 +27,15 @@ class VenueController extends Controller
         );
     }
 
-    private function imageUrl(?string $image): ?string
+    private function imageUrl(Venue $venue): ?string
     {
+        $image = $venue->image;
+
         if (! $image) {
             return null;
         }
 
-        // Keep existing public paths such as /images/venue/...
+        // Preserve seeded/legacy images that already live in the public folder.
         if (
             str_starts_with($image, '/') ||
             str_starts_with($image, 'http://') ||
@@ -42,10 +44,31 @@ class VenueController extends Controller
             return $image;
         }
 
-        // Uploaded images are served from Laravel's public storage disk.
-        $disk = Storage::disk('public');
+        // Uploaded files are served through our own route. This avoids broken
+        // APP_URL, URL-prefix, and public/storage symlink configurations.
+        return Storage::disk('public')->exists($image)
+            ? route('venues.image', ['venue' => $venue->getKey()])
+            : null;
+    }
 
-        return $disk->exists($image) ? $disk->url($image) : null;
+    /**
+     * Stream a venue's uploaded photo directly from Laravel's public disk.
+     */
+    public function image(Venue $venue)
+    {
+        $image = $venue->image;
+
+        // Only serve uploaded storage paths here; legacy public URLs are served directly.
+        abort_if(
+            ! $image ||
+            str_starts_with($image, '/') ||
+            str_starts_with($image, 'http://') ||
+            str_starts_with($image, 'https://') ||
+            ! Storage::disk('public')->exists($image),
+            404,
+        );
+
+        return Storage::disk('public')->response($image);
     }
 
     public function welcome(): Response
@@ -55,7 +78,7 @@ class VenueController extends Controller
             ->orderBy('name')
             ->get()
             ->map(function (Venue $venue) {
-                $venue->image = $this->imageUrl($venue->image);
+                $venue->image = $this->imageUrl($venue);
 
                 return $venue;
             });
