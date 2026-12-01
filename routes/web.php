@@ -314,6 +314,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('activity-logs', [ActivityLogController::class, 'index'])
         ->name('admin.activity-logs');
 
+    Route::get('activity-logs/export', [ActivityLogController::class, 'export'])
+        ->name('admin.activity-logs.export');
+
 
     // STAFF ROUTES
 
