@@ -308,6 +308,15 @@ class VenueController extends Controller
             ]);
         }
 
+        $auditFields = [
+            'name', 'description', 'category', 'minimum_capacity_pax',
+            'maximum_capacity_pax', 'rate', 'rate_duration',
+            'minimum_booking_hours', 'extension_rate_per_hour',
+            'inclusions', 'note', 'available', 'allow_partial_payment',
+            'downpayment_percentage',
+        ];
+        $oldValues = $venue->only($auditFields);
+
         // Upload the replacement first so a failed upload never removes the current photo.
         $newImagePath = null;
         $oldImagePath = $venue->image;
