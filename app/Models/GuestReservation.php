@@ -32,6 +32,7 @@ class GuestReservation extends Model
         'duration_hours',
         'extension_hours',
         'selected_addons',
+        'checklist_items',
         'payment_method',
         'special_requests',
         'completed_inclusions',
@@ -47,6 +48,7 @@ class GuestReservation extends Model
         return [
             'event_date' => 'date',
             'selected_addons' => 'array',
+            'checklist_items' => 'array',
             'completed_inclusions' => 'array',
             'duration_hours' => 'float',
             'extension_hours' => 'float',
