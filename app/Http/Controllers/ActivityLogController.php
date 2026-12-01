@@ -1,20 +1,28 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\User;
-use App\\Models\\Venue;
-use App\\Models\\GuestReservation;
-use App\\Models\\GuestReservationPayment;
-use App\\Models\\VenueBlock;
-use Illuminate\\Http\\Request;
-use Inertia\\Inertia;
-use Spatie\\Activitylog\\Models\\Activity;
+use App\Models\User;
+use App\Models\Venue;
+use App\Models\GuestReservation;
+use App\Models\GuestReservationPayment;
+use App\Models\VenueBlock;
+use Illuminate\Http\Request;
+use Carbon\Carbon;
+use Inertia\Inertia;
+use Spatie\Activitylog\Models\Activity;
 
 class ActivityLogController extends Controller
 {
     private function baseQuery(Request $request)
     {
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'event' => ['nullable', 'in:created,updated,deleted,other'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
         $query = Activity::query()
             ->where('log_name', 'admin-audit')
             ->with(['causer', 'subject']);
@@ -38,11 +46,11 @@ class ActivityLogController extends Controller
         }
 
         if ($from = $request->query('from')) {
-            $query->whereDate('created_at', '>=', $from);
+            $query->where('created_at', '>=', Carbon::parse($from, 'Asia/Manila')->startOfDay()->utc());
         }
 
         if ($to = $request->query('to')) {
-            $query->whereDate('created_at', '<=', $to);
+            $query->where('created_at', '<=', Carbon::parse($to, 'Asia/Manila')->endOfDay()->utc());
         }
 
         return $query;
@@ -90,12 +98,12 @@ class ActivityLogController extends Controller
 
             $attributeChanges = $log->attribute_changes ?? [];
             $action = data_get($properties, 'action') ?? match (true) {
-                $subject instanceof \\App\\Models\\Reservation && $log->event === 'created' => 'Reservation Created',
-                $subject instanceof \\App\\Models\\Reservation && $log->event === 'updated' && data_get($attributeChanges, 'attributes.status') === 'approved' => 'Reservation Approved',
-                $subject instanceof \\App\\Models\\Reservation && $log->event === 'updated' && data_get($attributeChanges, 'attributes.status') === 'rejected' => 'Reservation Rejected',
-                $subject instanceof \\App\\Models\\Reservation && $log->event === 'updated' && data_get($attributeChanges, 'attributes.status') === 'cancelled' => 'Reservation Cancelled',
-                $subject instanceof \\App\\Models\\Reservation && $log->event === 'updated' => 'Reservation Updated',
-                $subject instanceof \\App\\Models\\Reservation && $log->event === 'deleted' => 'Reservation Deleted',
+                $subject instanceof \App\Models\Reservation && $log->event === 'created' => 'Reservation Created',
+                $subject instanceof \App\Models\Reservation && $log->event === 'updated' && data_get($attributeChanges, 'attributes.status') === 'approved' => 'Reservation Approved',
+                $subject instanceof \App\Models\Reservation && $log->event === 'updated' && data_get($attributeChanges, 'attributes.status') === 'rejected' => 'Reservation Rejected',
+                $subject instanceof \App\Models\Reservation && $log->event === 'updated' && data_get($attributeChanges, 'attributes.status') === 'cancelled' => 'Reservation Cancelled',
+                $subject instanceof \App\Models\Reservation && $log->event === 'updated' => 'Reservation Updated',
+                $subject instanceof \App\Models\Reservation && $log->event === 'deleted' => 'Reservation Deleted',
                 default => ucfirst($log->event ?? $log->description),
             };
 
@@ -115,9 +123,11 @@ class ActivityLogController extends Controller
             ];
         });
 
+        $todayStart = now('Asia/Manila')->startOfDay()->utc();
+        $todayEnd = now('Asia/Manila')->endOfDay()->utc();
         $todayCount = Activity::query()
             ->where('log_name', 'admin-audit')
-            ->whereDate('created_at', now('Asia/Manila')->toDateString())
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
             ->count();
 
         return Inertia::render('activity-logs', [
