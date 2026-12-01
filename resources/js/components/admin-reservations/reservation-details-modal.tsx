@@ -222,13 +222,20 @@ export function ReservationDetailsModal({
                             )}
                         </div>
                         {reservation.specialRequests && (
-                            <p className="mt-3 border-t border-neutral-200 pt-3 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
+                            <p className="mt-3 whitespace-pre-line border-t border-neutral-200 pt-3 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
                                 <span className="font-semibold">
                                     Guest Special Requests:
                                 </span>{' '}
                                 {reservation.specialRequests}
                             </p>
                         )}
+                        <div className={`mt-3 rounded-lg border px-3 py-2 text-xs font-semibold ${reservation.venuePrepared ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300'}`}>
+                            {reservation.status !== 'Approved' && reservation.status !== 'Completed'
+                                ? 'Venue preparation starts after booking approval'
+                                : reservation.venuePrepared
+                                    ? '✓ Venue Prepared'
+                                    : 'Venue Preparation in Progress'}
+                        </div>
                     </div>
 
                     <PaymentSection
