@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Venue extends Model
 {
@@ -42,9 +43,15 @@ class Venue extends Model
         ];
     }
 
+    // Old member reservations, kept so other pages do not break
     public function reservations()
     {
         return $this->hasMany(Reservation::class);
+    }
+
+    public function guestReservations(): HasMany
+    {
+        return $this->hasMany(GuestReservation::class);
     }
 
     public function eventPackages()
@@ -54,7 +61,7 @@ class Venue extends Model
             ->withTimestamps();
     }
 
-    public function blocks(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function blocks(): HasMany
     {
         return $this->hasMany(VenueBlock::class);
     }

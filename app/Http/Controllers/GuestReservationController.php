@@ -7,6 +7,7 @@ use App\Http\Resources\GuestReservationResource;
 use App\Models\EventPackage;
 use App\Models\GuestReservation;
 use App\Models\Venue;
+use App\Models\VenueBlock;
 use App\Services\GuestReservationPricing;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -35,6 +36,7 @@ class GuestReservationController extends Controller
 
         return Inertia::render('GuestReservations', [
             'venues' => $venues,
+            'blockedDates' => $this->blockedDatesByVenue(),
         ]);
     }
 
@@ -86,6 +88,18 @@ class GuestReservationController extends Controller
             // Lock the venue row so two guests cannot take the same slot at once
             Venue::whereKey($venue->id)->lockForUpdate()->first();
 
+            // Dates blocked by the admin cannot be booked, this runs before any payment step exists
+            $isBlocked = VenueBlock::query()
+                ->where('venue_id', $venue->id)
+                ->whereDate('block_date', $data['event_date'])
+                ->exists();
+
+            if ($isBlocked) {
+                throw ValidationException::withMessages([
+                    'event_date' => 'This venue is not available on the selected date. Please choose another date.',
+                ]);
+            }
+
             // Only the booked time range is blocked, other time frames that day stay open
             $hasOverlap = GuestReservation::query()
                 ->where('venue_id', $venue->id)
@@ -120,8 +134,6 @@ class GuestReservationController extends Controller
                 'duration_hours' => $quote['duration_hours'],
                 'extension_hours' => $quote['extension_hours'],
                 'selected_addons' => $quote['selected_addons'],
-                // Snapshot what this client purchased so later package edits do not change staff tasks.
-                'checklist_items' => $this->buildChecklistItems($venue, $package, $quote['selected_addons']),
 
                 'payment_method' => $data['payment_method'],
                 'special_requests' => $data['special_requests'] ?? null,
@@ -143,46 +155,18 @@ class GuestReservationController extends Controller
     }
 
 
-    /**
-     * Save a booking-time snapshot of venue inclusions, package inclusions,
-     * and the add-ons selected by the client.
-     */
-    private function buildChecklistItems(Venue $venue, ?EventPackage $package, array $selectedAddons): array
+    // Upcoming blocked dates per venue, sent as plain YYYY-MM-DD text so the timezone cannot shift them
+    private function blockedDatesByVenue(): array
     {
-        $items = [];
-
-        foreach ($this->checklistValues($venue->inclusions) as $index => $text) {
-            $items[] = ['key' => 'venue-' . $index, 'category' => 'venue', 'text' => $text];
-        }
-
-        foreach ($this->checklistValues($package?->features) as $index => $text) {
-            $items[] = ['key' => 'package-' . $index, 'category' => 'package', 'text' => $text];
-        }
-
-        foreach ($selectedAddons as $index => $addon) {
-            $name = trim((string) data_get($addon, 'name', ''));
-            if ($name !== '') {
-                $items[] = ['key' => 'addon-' . $index, 'category' => 'addons', 'text' => $name];
-            }
-        }
-
-        return $items;
-    }
-
-    private function checklistValues(mixed $value): array
-    {
-        if (is_string($value)) {
-            $value = json_decode($value, true);
-        }
-
-        if (! is_array($value)) {
-            return [];
-        }
-
-        return array_values(array_filter(
-            array_map(fn ($item) => trim((string) $item), $value),
-            fn ($item) => $item !== ''
-        ));
+        return VenueBlock::query()
+            ->whereDate('block_date', '>=', today())
+            ->orderBy('block_date')
+            ->get(['venue_id', 'block_date'])
+            ->groupBy('venue_id')
+            ->map(fn ($blocks) => $blocks
+                ->map(fn (VenueBlock $block) => $block->block_date->toDateString())
+                ->values())
+            ->toArray();
     }
 
     // Only the fields the guest page needs, with the types React expects

@@ -9,7 +9,7 @@ use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\MenuItemController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\EventPackageController;
-use App\Http\Controllers\SchedulingController;
+use App\Http\Controllers\AdminSchedulingController;
 use App\Http\Controllers\GuestCafeController;
 use App\Http\Controllers\GuestReservationController;
 use App\Http\Controllers\AdminGuestReservationController;
@@ -18,12 +18,9 @@ use App\Http\Controllers\GuestPaymentController;
 use App\Http\Controllers\AdminGuestPaymentController;
 
 
-/*
-|--------------------------------------------------------------------------
-| Public Routes
-|--------------------------------------------------------------------------
-*/
 
+
+// Public Routes
 Route::get('/', [VenueController::class, 'welcome'])->name('home');
 
 // Public image endpoint for uploaded venue photos (does not depend on storage:link).
@@ -71,11 +68,9 @@ Route::get('/event-packages/login', function () {
 })->name('packages.login');
 
 
-/*
-|--------------------------------------------------------------------------
-| Authenticated Routes
-|--------------------------------------------------------------------------
-*/
+
+// Authenticated Routes
+
 
 Route::middleware(['auth', 'verified'])->group(function () {
 
@@ -178,30 +173,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('userCalendar', [ReservationController::class, 'calendar'])
         ->name('scheduling');
 
-    Route::get('/admin-scheduling', [SchedulingController::class, 'index'])
+    Route::get('/admin-scheduling', [AdminSchedulingController::class, 'index'])
         ->name('admin.scheduling');
 
-    Route::post('/admin-scheduling/blocks', [SchedulingController::class, 'block'])
+    Route::post('/admin-scheduling/blocks', [AdminSchedulingController::class, 'block'])
         ->name('admin.scheduling.blocks.store');
 
     Route::delete(
         '/admin-scheduling/blocks/{venueBlock}',
-        [SchedulingController::class, 'unblock']
+        [AdminSchedulingController::class, 'unblock']
     )->name('admin.scheduling.blocks.destroy');
 
     Route::post(
         '/admin-scheduling/quick-add',
-        [SchedulingController::class, 'quickAdd']
+        [AdminSchedulingController::class, 'quickAdd']
     )->name('admin.scheduling.quick-add');
 
     Route::put(
-        '/admin-scheduling/reservations/{reservation}',
-        [SchedulingController::class, 'update']
+        '/admin-scheduling/reservations/{guestReservation}',
+        [AdminSchedulingController::class, 'update']
     )->name('admin.scheduling.reservations.update');
 
     Route::delete(
-        '/admin-scheduling/reservations/{reservation}',
-        [SchedulingController::class, 'destroy']
+        '/admin-scheduling/reservations/{guestReservation}',
+        [AdminSchedulingController::class, 'destroy']
     )->name('admin.scheduling.reservations.destroy');
 
 

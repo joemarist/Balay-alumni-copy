@@ -21,6 +21,8 @@ import type { BookingForm, UpdateBookingForm } from './booking-types';
 type Props = {
     venue: Venue;
     package?: GuestEventPackage | null;
+    // Dates the admin blocked for this venue, as YYYY-MM-DD
+    blockedDates?: string[];
     onClose: () => void;
     onBooked: (created: GuestReservationRequest) => void;
 };
@@ -42,9 +44,56 @@ const fieldStep: Record<string, 1 | 2 | 3> = {
     payment_method: 3,
 };
 
+
+// Dates are plain YYYY-MM-DD text, parse them as local dates so the day never shifts
+function parseDate(value: string) {
+    const [year, month, day] = value.split('-').map(Number);
+
+    return new Date(year, month - 1, day);
+}
+
+function formatDate(value: string) {
+    return parseDate(value).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+}
+
+// Joins consecutive days into ranges, like "Dec 24, 2026 to Dec 26, 2026"
+function toRanges(dates: string[]) {
+    const sorted = Array.from(new Set(dates)).sort();
+    const ranges: { start: string; end: string }[] = [];
+
+    sorted.forEach((date) => {
+        const last = ranges[ranges.length - 1];
+
+        if (last) {
+            const nextDay = parseDate(last.end);
+            nextDay.setDate(nextDay.getDate() + 1);
+
+            if (nextDay.getTime() === parseDate(date).getTime()) {
+                last.end = date;
+
+                return;
+            }
+        }
+
+        ranges.push({ start: date, end: date });
+    });
+
+    return ranges.map((range) =>
+        range.start === range.end
+            ? formatDate(range.start)
+            : `${formatDate(range.start)} to ${formatDate(range.end)}`,
+    );
+}
+
+
 export function GuestBookVenueModal({
     venue,
     package: selectedPackage = null,
+    blockedDates = [],
     onClose,
     onBooked,
 }: Props) {
@@ -68,7 +117,13 @@ export function GuestBookVenueModal({
     });
 
     const pricing = getBookingPricing({ venue, selectedPackage, form });
-    const canProceed = isStepComplete(step, { form, venue, pricing });
+
+    // A blocked date cannot be booked, so the guest never reaches the payment step with it
+    const isDateBlocked =
+        Boolean(form.eventDate) && blockedDates.includes(form.eventDate);
+    const blockedRanges = toRanges(blockedDates);
+    const canProceed =
+        isStepComplete(step, { form, venue, pricing }) && !isDateBlocked;
 
 
     const updateForm: UpdateBookingForm = (key, value) => {
@@ -89,7 +144,7 @@ export function GuestBookVenueModal({
             isStepComplete(s, { form, venue, pricing }),
         );
 
-        if (isSubmitting || !allStepsComplete) {
+        if (isSubmitting || !allStepsComplete || isDateBlocked) {
             return;
         }
 
@@ -168,13 +223,44 @@ export function GuestBookVenueModal({
                     )}
 
                     {step === 2 && (
-                        <BookingScheduleStep
-                            form={form}
-                            updateForm={updateForm}
-                            selectedPackage={selectedPackage}
-                            pricing={pricing}
-                            onToggleAddon={toggleAddon}
-                        />
+                        <>
+                            {/* Dates the admin blocked for this venue */}
+                            {blockedRanges.length > 0 && (
+                                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                    <p className="font-semibold">
+                                        Not available for booking
+                                    </p>
+                                    <ul className="mt-1 space-y-0.5">
+                                        {blockedRanges
+                                            .slice(0, 5)
+                                            .map((range) => (
+                                                <li key={range}>{range}</li>
+                                            ))}
+                                    </ul>
+                                    {blockedRanges.length > 5 && (
+                                        <p className="mt-1">
+                                            and {blockedRanges.length - 5} more
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
+                            <BookingScheduleStep
+                                form={form}
+                                updateForm={updateForm}
+                                selectedPackage={selectedPackage}
+                                pricing={pricing}
+                                onToggleAddon={toggleAddon}
+                            />
+
+                            {isDateBlocked && (
+                                <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+                                    {formatDate(form.eventDate)} is not
+                                    available for this venue. Please choose
+                                    another date.
+                                </p>
+                            )}
+                        </>
                     )}
 
                     {step === 3 && (
@@ -187,7 +273,7 @@ export function GuestBookVenueModal({
                         />
                     )}
 
-                    {!canProceed && (
+                    {!canProceed && !isDateBlocked && (
                         <p className="mt-4 text-xs text-neutral-500">
                             Fill in all fields marked with{' '}
                             <span className="text-red-500">*</span> to continue.

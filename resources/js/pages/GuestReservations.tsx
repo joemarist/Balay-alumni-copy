@@ -1,6 +1,7 @@
 import { Head, usePoll } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { GuestHeader } from '@/components/guest-header';
 import { GuestBookVenueModal } from '@/components/guest-reservations/guest-book-venue-modal';
 import { PackageDetailModal } from '@/components/guest-reservations/package-detail-modal';
 import { PackagesSection } from '@/components/guest-reservations/packages-section';
@@ -9,7 +10,6 @@ import { SectionTabs } from '@/components/guest-reservations/section-tabs';
 import { TokenQuickBar } from '@/components/guest-reservations/token-quick-bar';
 import { TrackingSection } from '@/components/guest-reservations/tracking-section';
 import { VenuesSection } from '@/components/guest-reservations/venues-section';
-import { GuestHeader } from '@/components/guest-header';
 import {
     useGuestDeepLink,
     type GuestSection,
@@ -25,6 +25,8 @@ import type { Venue } from '@/types';
 
 type Props = {
     venues: Venue[];
+    // Upcoming dates the admin blocked, keyed by venue id
+    blockedDates?: Record<number, string[]>;
 };
 
 const sectionTitles: Record<GuestSection, string> = {
@@ -33,7 +35,7 @@ const sectionTitles: Record<GuestSection, string> = {
     tracking: 'Guest Reservation Lookup',
 };
 
-export default function GuestReservations({ venues }: Props) {
+export default function GuestReservations({ venues, blockedDates = {} }: Props) {
     usePoll(10000);
     const [activeSection, setActiveSection] = useState<GuestSection>('venues');
 
@@ -220,6 +222,7 @@ export default function GuestReservations({ venues }: Props) {
             {bookingVenue && (
                 <GuestBookVenueModal
                     venue={bookingVenue}
+                    blockedDates={blockedDates[bookingVenue.id] ?? []}
                     onClose={() => setBookingVenue(null)}
                     onBooked={(created) => handleBooked(created, 'Reservation')}
                 />
@@ -230,6 +233,7 @@ export default function GuestReservations({ venues }: Props) {
                 <GuestBookVenueModal
                     venue={packageBookingVenue}
                     package={selectedPackage}
+                    blockedDates={blockedDates[packageBookingVenue.id] ?? []}
                     onClose={() => {
                         setPackageBookingVenue(null);
                         setSelectedPackage(null);
