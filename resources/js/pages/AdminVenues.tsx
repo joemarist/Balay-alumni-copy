@@ -139,6 +139,7 @@ export default function AdminVenues() {
 
         if (values.imageFile) {
             formData.append('image', values.imageFile);
+            formData.append('image_upload_expected', '1');
         }
 
         formData.append('available', values.available ? '1' : '0');
@@ -216,6 +217,7 @@ export default function AdminVenues() {
          */
         if (values.imageFile) {
             formData.append('image', values.imageFile);
+            formData.append('image_upload_expected', '1');
         }
 
         formData.append('available', values.available ? '1' : '0');
