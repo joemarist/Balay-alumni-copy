@@ -279,6 +279,9 @@ export function ReservationDetailsModal({
                                 Current Status:
                             </span>
                             <StatusBadge status={reservation.status} />
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${reservation.venueReady ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                                Venue: {reservation.venueReady ? 'Ready' : 'Not Ready'}
+                            </span>
                         </div>
 
                         <div className="flex items-center gap-2">
