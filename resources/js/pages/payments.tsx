@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, usePage, usePoll } from '@inertiajs/react';
 import { router } from '@inertiajs/react';
 import {
     CreditCard,
@@ -89,7 +89,7 @@ function formatReservationStatus(
 
 
     export default function Payments() {
-    const { auth, flash, reservations = [] } = usePage<{
+    const { auth, flash, reservations = [], guestPayments = [] } = usePage<{
         auth: {
             user: {
                 name: string;
@@ -102,6 +102,7 @@ function formatReservationStatus(
             error?: string;
         };
         reservations?: PaymentReservation[];
+        guestPayments?: PaymentRecord[];
     }>().props;
 
     useEffect(() => {
@@ -113,6 +114,8 @@ function formatReservationStatus(
             toast.error(flash.error);
         }
     }, [flash]);
+
+    usePoll(10000);
 
     const userRoles = auth?.user?.roles ?? [];
 
@@ -168,18 +171,16 @@ function formatReservationStatus(
         );
 
 
-        const [viewMode, setViewMode] = useState<'admin' | 'user'>(
-            isStaffOrAdmin ? 'admin' : 'user',
-        );
-
-        const [showOutstandingBreakdown, setShowOutstandingBreakdown] = useState(false);
+        // Admins always see the admin ledger; customers keep their own payment screen.
+        const viewMode: 'admin' | 'user' = isStaffOrAdmin ? 'admin' : 'user';
+        const allPaymentRows = [...customerReservations, ...guestPayments];
         const [showAllCustomerBookings, setShowAllCustomerBookings] = useState(false);
 
         const [paymentsList, setPaymentsList] =
-            useState<PaymentRecord[]>(customerReservations);
+            useState<PaymentRecord[]>(allPaymentRows);
         useEffect(() => {
-            setPaymentsList(customerReservations);
-        }, [reservations]);
+            setPaymentsList(allPaymentRows);
+        }, [reservations, guestPayments]);
         const [searchQuery, setSearchQuery] = useState('');
         const [statusFilter, setStatusFilter] = useState<
             'All' | 'Confirmed' | 'Pending' | 'Rejected'>('All');
@@ -308,64 +309,6 @@ function formatReservationStatus(
 
             return { totalPaid, totalPending, count, pendingCount: pending.length };
         }, [paymentsList]);
-
-        // Admin Outstanding Balances
-        const outstandingReservations = useMemo(() => {
-            return reservations
-                .map((reservation) => {
-                    const confirmedAmount = (reservation.payments ?? [])
-                        .filter((payment) => payment.status === 'confirmed')
-                        .reduce(
-                            (sum, payment) => sum + Number(payment.amount),
-                            0,
-                        );
-
-                    const pendingAmount = (reservation.payments ?? [])
-                        .filter((payment) => payment.status === 'pending')
-                        .reduce(
-                            (sum, payment) => sum + Number(payment.amount),
-                            0,
-                        );
-
-                    const totalAmount = Number(reservation.total_amount ?? 0);
-
-                    const remainingBalance = Math.max(
-                        0,
-                        totalAmount - confirmedAmount,
-                    );
-
-                    return {
-                        ...reservation,
-                        confirmedAmount,
-                        pendingAmount,
-                        remainingBalance,
-                    };
-                })
-                .filter(
-                    (reservation) =>
-                        reservation.status !== 'rejected' &&
-                        reservation.status !== 'cancelled' &&
-                        reservation.remainingBalance > 0,
-                );
-        }, [reservations]);
-
-        const outstandingStats = useMemo(() => {
-            const totalOutstanding = outstandingReservations.reduce(
-                (sum, reservation) => sum + reservation.remainingBalance,
-                0,
-            );
-
-            const totalPending = outstandingReservations.reduce(
-                (sum, reservation) => sum + reservation.pendingAmount,
-                0,
-            );
-
-            return {
-                count: outstandingReservations.length,
-                totalOutstanding,
-                totalPending,
-            };
-        }, [outstandingReservations]);
 
         // Filtered payments
         const filteredPayments = useMemo(() => {
@@ -562,32 +505,6 @@ function formatReservationStatus(
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3">
-                            {/* Perspective Toggle (Only visible to admin/staff or for preview) */}
-                            {isStaffOrAdmin && (
-                                <div className="inline-flex rounded-xl border border-neutral-200 bg-neutral-100 p-1 dark:border-neutral-800 dark:bg-neutral-900">
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewMode('admin')}
-                                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${viewMode === 'admin'
-                                            ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-100'
-                                            : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400'
-                                            }`}
-                                    >
-                                        Admin View
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setViewMode('user')}
-                                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${viewMode === 'user'
-                                            ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-100'
-                                            : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400'
-                                            }`}
-                                    >
-                                        Customer View
-                                    </button>
-                                </div>
-                            )}
-
                             {viewMode === 'user' ? (
                                 <button
                                     type="button"
@@ -804,173 +721,6 @@ function formatReservationStatus(
                         </div>
                     )}
 
-
-                    {/* Admin Outstanding Balances */}
-                    {viewMode === 'admin' && (
-                        <div className="space-y-4">
-                            <div>
-                                <h2 className="text-lg font-bold text-[#3A1A1F] dark:text-neutral-100">
-                                    Outstanding Balances
-                                </h2>
-                                <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                                    Track reservations with remaining payments and pending verification.
-                                </p>
-                            </div>
-
-                            {/* Outstanding Balance KPI Cards */}
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                                        Reservations with Balance
-                                    </p>
-                                    <p className="mt-2 text-2xl font-bold text-neutral-900 dark:text-neutral-100">
-                                        {outstandingStats.count}
-                                    </p>
-                                    <p className="mt-1 text-xs text-neutral-400">
-                                        Unpaid or partially paid reservations
-                                    </p>
-                                </div>
-
-                                <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                                        Total Outstanding
-                                    </p>
-                                    <p className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
-                                        ₱{outstandingStats.totalOutstanding.toLocaleString()}
-                                    </p>
-                                    <p className="mt-1 text-xs text-neutral-400">
-                                        Remaining amount based on confirmed payments
-                                    </p>
-                                </div>
-
-                                <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                                        Pending Payment Proofs
-                                    </p>
-                                    <p className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">
-                                        ₱{outstandingStats.totalPending.toLocaleString()}
-                                    </p>
-                                    <p className="mt-1 text-xs text-neutral-400">
-                                        Amount awaiting admin verification
-                                    </p>
-                                </div>
-                            </div>
-                            {/* Outstanding Reservations Breakdown Button */}
-                            <div className="flex justify-end">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowOutstandingBreakdown(true)}
-                                    className="inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#6B1E28] shadow-sm transition-all hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-[#F7E3E0] dark:hover:bg-neutral-800"
-                                >
-                                    <Eye className="size-4" />
-                                    View Reservation Breakdown
-                                </button>
-                            </div>
-
-                            {/* Outstanding Reservations Modal */}
-                            {showOutstandingBreakdown && (
-                                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                                    <div className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900">
-
-                                        {/* Modal Header */}
-                                        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
-                                            <div>
-                                                <h3 className="font-bold text-neutral-900 dark:text-neutral-100">
-                                                    Reservation Balance Breakdown
-                                                </h3>
-                                                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                                                    View remaining balances for all outstanding reservations.
-                                                </p>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowOutstandingBreakdown(false)}
-                                                className="rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-                                            >
-                                                <X className="size-5" />
-                                            </button>
-                                        </div>
-
-                                        {/* Modal Table */}
-                                        <div className="overflow-auto">
-                                            <table className="w-full text-left text-sm">
-                                                <thead className="sticky top-0 bg-neutral-50 text-xs uppercase text-neutral-500 dark:bg-neutral-950 dark:text-neutral-400">
-                                                    <tr>
-                                                        <th className="px-5 py-3 font-semibold">Customer</th>
-                                                        <th className="px-5 py-3 font-semibold">Reservation</th>
-                                                        <th className="px-5 py-3 text-right font-semibold">Total</th>
-                                                        <th className="px-5 py-3 text-right font-semibold">Confirmed</th>
-                                                        <th className="px-5 py-3 text-right font-semibold">Remaining</th>
-                                                    </tr>
-                                                </thead>
-
-                                                <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                                                    {outstandingReservations.length > 0 ? (
-                                                        outstandingReservations.map((reservation) => (
-                                                            <tr key={reservation.id}>
-                                                                <td className="whitespace-nowrap px-5 py-4">
-                                                                    <p className="font-medium text-neutral-900 dark:text-neutral-100">
-                                                                        {reservation.user?.name ?? 'Unknown Customer'}
-                                                                    </p>
-                                                                    <p className="text-xs text-neutral-500">
-                                                                        {reservation.user?.email ?? 'No email'}
-                                                                    </p>
-                                                                </td>
-
-                                                                <td className="whitespace-nowrap px-5 py-4">
-                                                                    <p className="font-medium text-neutral-900 dark:text-neutral-100">
-                                                                        #{reservation.id}
-                                                                    </p>
-                                                                    <p className="text-xs text-neutral-500">
-                                                                        {reservation.event_type}
-                                                                    </p>
-                                                                </td>
-
-                                                                <td className="whitespace-nowrap px-5 py-4 text-right text-neutral-700 dark:text-neutral-300">
-                                                                    ₱{Number(reservation.total_amount).toLocaleString()}
-                                                                </td>
-
-                                                                <td className="whitespace-nowrap px-5 py-4 text-right text-emerald-600 dark:text-emerald-400">
-                                                                    ₱{reservation.confirmedAmount.toLocaleString()}
-                                                                </td>
-
-                                                                <td className="whitespace-nowrap px-5 py-4 text-right font-semibold text-rose-600 dark:text-rose-400">
-                                                                    ₱{reservation.remainingBalance.toLocaleString()}
-                                                                </td>
-                                                            </tr>
-                                                        ))
-                                                    ) : (
-                                                        <tr>
-                                                            <td colSpan={5} className="px-5 py-10 text-center text-neutral-500">
-                                                                No outstanding reservation balances found.
-                                                            </td>
-                                                        </tr>
-                                                    )}
-                                                </tbody>
-                                            </table>
-                                        </div>
-
-                                        {/* Modal Footer */}
-                                        <div className="flex justify-between border-t border-neutral-200 px-5 py-4 dark:border-neutral-800">
-                                            <p className="text-xs text-neutral-500">
-                                                {outstandingReservations.length} outstanding reservations
-                                            </p>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowOutstandingBreakdown(false)}
-                                                className="rounded-xl bg-[#6B1E28] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#581821] dark:bg-[#881337] dark:hover:bg-[#70102e]"
-                                            >
-                                                Close
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                        </div>
-                    )}
 
                     {/* Admin Quick Verification Queue */}
                     {viewMode === 'admin' && stats.pendingCount > 0 && (
