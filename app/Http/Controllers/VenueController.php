@@ -217,7 +217,7 @@ class VenueController extends Controller
         }
 
         try {
-            Venue::create($validated);
+            $venue = Venue::create($validated);
         } catch (Throwable $exception) {
             if ($storedImage) {
                 Storage::disk('public')->delete($storedImage);
