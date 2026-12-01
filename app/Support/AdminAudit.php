@@ -29,6 +29,7 @@ class AdminAudit
 
         $subjectLabel = match (true) {
             $subject instanceof \App\Models\Venue => $subject->name,
+            $subject instanceof \App\Models\EventPackage => $subject->name,
             $subject instanceof \App\Models\GuestReservation => 'Reservation ' . $subject->reference_code,
             $subject instanceof \App\Models\GuestReservationPayment => 'Payment #' . $subject->getKey(),
             $subject instanceof \App\Models\VenueBlock => 'Blocked date ' . $subject->block_date?->format('Y-m-d'),
