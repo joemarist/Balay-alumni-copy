@@ -1,5 +1,5 @@
 import { X, ImagePlus, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type VenueCategory = 'Function Hall' | 'Conference' | 'Whole Venue';
 
@@ -188,6 +188,14 @@ export function VenueFormModal({
         initialVenue ? venueToFormState(initialVenue) : emptyFormState(),
     );
     const [originalForm] = useState(form);
+    const [imageError, setImageError] = useState('');
+    const imageInputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (!form.image?.startsWith('blob:')) return;
+        const previewUrl = form.image;
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [form.image]);
 
     const missingFields = getMissingFields(form);
     const isValid = missingFields.length === 0;
@@ -247,22 +255,6 @@ export function VenueFormModal({
                 {/* Body */}
                 <div className="flex-1 overflow-y-auto p-5">
                     <div className="flex flex-col gap-4">
-                        {mode === 'edit' && (
-                            <div className="aspect-video overflow-hidden rounded-lg bg-neutral-100">
-                                {form.image ? (
-                                    <img
-                                        src={form.image}
-                                        alt={form.name}
-                                        className="size-full object-cover"
-                                    />
-                                ) : (
-                                    <div className="flex size-full items-center justify-center text-sm text-neutral-400">
-                                        No image
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
                         <div>
                             <label className="mb-1.5 block text-sm font-medium text-neutral-700">
                                 Venue Name
@@ -481,60 +473,113 @@ export function VenueFormModal({
                         </div>
 
                         <div>
-                        <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                            Image
-                        </label>
+                            <div className="mb-2 flex items-center justify-between">
+                                <div>
+                                    <label className="block text-sm font-medium text-neutral-700">
+                                        Venue Photo
+                                    </label>
+                                    <p className="mt-1 text-xs text-neutral-500">
+                                        Upload a clear JPG, PNG, WEBP, or GIF image up to 5 MB.
+                                    </p>
+                                </div>
+                                <span className="text-xs text-neutral-400">
+                                    {form.imageFile ? 'New photo selected' : form.image ? 'Photo saved' : 'Optional'}
+                                </span>
+                            </div>
 
-                        <div className="relative flex w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-neutral-300 bg-white px-6 py-8 hover:bg-neutral-50">
                             <input
+                                ref={imageInputRef}
                                 type="file"
-                                accept="image/jpeg,image/png,image/jpg,image/gif,image/webp"
+                                accept="image/jpeg,image/png,image/gif,image/webp"
+                                className="sr-only"
                                 onChange={(event) => {
                                     const file = event.target.files?.[0];
+                                    if (!file) return;
 
-                                    if (!file) {
+                                    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+                                    if (!allowedTypes.includes(file.type)) {
+                                        setImageError('Choose a JPG, PNG, GIF, or WEBP image.');
+                                        event.target.value = '';
+                                        return;
+                                    }
+                                    if (file.size > 5 * 1024 * 1024) {
+                                        setImageError('The image must be 5 MB or smaller.');
+                                        event.target.value = '';
                                         return;
                                     }
 
+                                    setImageError('');
                                     const previewUrl = URL.createObjectURL(file);
-
-                                    updateField('image', previewUrl);
-                                    updateField('imageFile', file);
+                                    setForm((current) => ({
+                                        ...current,
+                                        image: previewUrl,
+                                        imageFile: file,
+                                    }));
                                 }}
-                                className="absolute inset-0 z-10 cursor-pointer opacity-0"
                             />
 
-                            <div className="flex flex-col items-center justify-center space-y-2 text-center">
-                                <div className="rounded-full bg-white p-3 shadow-sm">
-                                    <ImagePlus className="size-6 text-[#6B1E28]" />
-                                </div>
-
-                                <div className="text-sm font-medium text-neutral-700">
-                                    Click to upload image
-                                </div>
-
-                                <p className="text-xs text-neutral-500">
-                                    JPG, PNG, GIF or WEBP (max. 5MB)
-                                </p>
+                            <div className="overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-neutral-50">
+                                {form.image ? (
+                                    <div className="relative">
+                                        <img
+                                            src={form.image}
+                                            alt={form.name ? form.name + ' preview' : 'Venue photo preview'}
+                                            className="h-52 w-full object-cover"
+                                            onError={() => setImageError('This image preview could not be loaded. Please choose another image.')}
+                                        />
+                                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 bg-black/55 px-3 py-2 text-white">
+                                            <span className="min-w-0 truncate text-xs">
+                                                {form.imageFile?.name ?? 'Current venue photo'}
+                                            </span>
+                                            <div className="flex shrink-0 items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => imageInputRef.current?.click()}
+                                                    className="text-xs font-semibold hover:underline"
+                                                >
+                                                    Replace
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setForm((current) => ({
+                                                            ...current,
+                                                            image: mode === 'edit' ? initialVenue?.image ?? '' : '',
+                                                            imageFile: null,
+                                                        }));
+                                                        setImageError('');
+                                                        if (imageInputRef.current) imageInputRef.current.value = '';
+                                                    }}
+                                                    className="text-xs font-semibold hover:underline"
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => imageInputRef.current?.click()}
+                                        className="flex w-full flex-col items-center justify-center gap-2 px-5 py-9 text-center hover:bg-white"
+                                    >
+                                        <span className="rounded-full bg-white p-3 shadow-sm">
+                                            <ImagePlus className="size-6 text-[#6B1E28]" />
+                                        </span>
+                                        <span className="text-sm font-semibold text-neutral-700">
+                                            Choose a venue photo
+                                        </span>
+                                        <span className="text-xs text-neutral-500">
+                                            Browse files from your device
+                                        </span>
+                                    </button>
+                                )}
                             </div>
+
+                            {imageError && (
+                                <p role="alert" className="mt-2 text-xs text-red-600">{imageError}</p>
+                            )}
                         </div>
-
-                        {form.image && (
-                            <div className="mt-3 overflow-hidden rounded-lg border border-neutral-200">
-                                <img
-                                    src={form.image}
-                                    alt="Venue preview"
-                                    className="h-48 w-full object-cover"
-                                />
-                            </div>
-                        )}
-
-                        {form.imageFile && (
-                            <p className="mt-2 text-xs text-green-600">
-                                Selected: {form.imageFile.name}
-                            </p>
-                        )}
-                    </div>
                         {/* Partial Payment Settings */}
                         <div className="rounded-lg border border-neutral-200 p-4">
                             <div className="flex items-center justify-between gap-4">
