@@ -20,7 +20,7 @@ class ActivityLogController extends Controller
             'search' => ['nullable', 'string', 'max:150'],
             'event' => ['nullable', 'in:created,updated,deleted,other'],
             'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'to' => ['nullable', 'date'],
         ]);
 
         $query = Activity::query()
