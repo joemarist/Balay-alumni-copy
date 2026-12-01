@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -48,6 +48,7 @@ function getCardClasses(type: string) {
 }
 
 export default function AdminPackages() {
+    usePoll(10000);
     const { packages: packagesList, venues } = usePage<{
         packages: AdminPackage[];
         venues: AvailableVenue[];
