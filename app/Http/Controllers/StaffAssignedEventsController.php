@@ -131,7 +131,7 @@ class StaffAssignedEventsController extends Controller
      */
     private function checklistItems(GuestReservation $reservation): array
     {
-        if (is_array($reservation->checklist_items) && $reservation->checklist_items !== []) {
+        if (is_array($reservation->checklist_items)) {
             return $reservation->checklist_items;
         }
 
