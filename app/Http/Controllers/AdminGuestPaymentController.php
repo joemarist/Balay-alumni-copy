@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\GuestReservation;
 use App\Models\GuestReservationPayment;
+use App\Support\AdminAudit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,7 @@ class AdminGuestPaymentController extends Controller
             'admin_remarks' => ['nullable', 'string', 'max:500', 'required_if:status,Rejected'],
         ]);
 
+        $previousStatus = $payment->status;
         DB::transaction(function () use ($request, $payment, $data) {
             $reservation = GuestReservation::query()
                 ->whereKey($payment->guest_reservation_id)
@@ -76,6 +78,19 @@ class AdminGuestPaymentController extends Controller
             ]);
         });
 
+        $payment->refresh();
+        if ($previousStatus !== $payment->status) {
+            AdminAudit::record($request, 'Reservations', 'Reviewed guest payment', $payment, [
+                'status' => $previousStatus,
+            ], [
+                'status' => $payment->status,
+            ], 'updated', [
+                'reservation_id' => $payment->guest_reservation_id,
+                'amount' => $payment->amount,
+                'remarks_provided' => trim((string) ($data['admin_remarks'] ?? '')) !== '',
+            ]);
+        }
+
         return back();
     }
 
@@ -91,7 +106,7 @@ class AdminGuestPaymentController extends Controller
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($request, $guestReservation, $data) {
+        $createdPayment = DB::transaction(function () use ($request, $guestReservation, $data) {
             $reservation = GuestReservation::query()
                 ->whereKey($guestReservation->id)
                 ->lockForUpdate()
@@ -126,7 +141,7 @@ class AdminGuestPaymentController extends Controller
                 ? 'balance'
                 : ($amountCents >= $totalCents ? 'full' : 'downpayment');
 
-            $reservation->payments()->create([
+            return $reservation->payments()->create([
                 'payment_type' => $type,
                 'payment_method' => $data['payment_method'],
                 'reference_number' => trim($data['reference_number'] ?? '') ?: 'N/A',
@@ -140,6 +155,14 @@ class AdminGuestPaymentController extends Controller
                 'reviewed_at' => now(),
             ]);
         });
+
+        AdminAudit::record($request, 'Reservations', 'Recorded manual payment', $createdPayment, [], [
+            'amount' => $createdPayment->amount,
+            'payment_method' => $createdPayment->payment_method,
+            'payment_type' => $createdPayment->payment_type,
+        ], 'created', [
+            'reservation_reference' => $guestReservation->reference_code,
+        ]);
 
         return back();
     }
