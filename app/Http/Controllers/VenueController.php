@@ -9,6 +9,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,11 +42,10 @@ class VenueController extends Controller
             return $image;
         }
 
-        // Uploaded images stored on the public disk.
-        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+        // Uploaded images are served from Laravel's public storage disk.
         $disk = Storage::disk('public');
 
-        return $disk->url($image);
+        return $disk->exists($image) ? $disk->url($image) : null;
     }
 
     public function welcome(): Response
