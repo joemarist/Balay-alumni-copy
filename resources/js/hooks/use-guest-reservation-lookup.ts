@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { lookupGuestReservations } from '@/lib/guest-reservation-api';
-import type { GuestReservationRequest } from '@/lib/guest-store';
+import type { GuestReservation } from '@/lib/guest-reservation-types';
 
 // Shortest value that can be a booking reference, RSV-XXXXXXXX
 const MIN_QUERY_LENGTH = 12;
 const DEBOUNCE_MS = 400;
 
 export function useGuestReservationLookup(query: string) {
-    const [results, setResults] = useState<GuestReservationRequest[]>([]);
+    const [results, setResults] = useState<GuestReservation[]>([]);
     const [isSearching, setIsSearching] = useState(false);
 
     useEffect(() => {
@@ -45,5 +45,15 @@ export function useGuestReservationLookup(query: string) {
         };
     }, [query]);
 
-    return { results, isSearching };
+    // Swap in a reservation the server just returned, for example after a payment
+    function replaceReservation(updated: GuestReservation) {
+        setResults((current) =>
+            current.map((reservation) =>
+                reservation.id === updated.id ? updated : reservation,
+            ),
+        );
+    }
+
+    return { results, isSearching, replaceReservation };
 }
+

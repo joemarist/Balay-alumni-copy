@@ -1,3 +1,4 @@
+import type { GuestReservation } from '@/lib/guest-reservation-types';
 import type { GuestReservationRequest } from '@/lib/guest-store';
 
 export type GuestReservationPayload = {
@@ -18,8 +19,17 @@ export type GuestReservationPayload = {
     special_requests: string;
 };
 
+export type GuestPaymentPayload = {
+    accessToken: string;
+    paymentOption: string;
+    paymentMethod: string;
+    referenceNumber: string;
+    remarks: string;
+    proof: File;
+};
 
-// Error thrown when the server rejects the booking, errors is keyed by field name
+
+// Error thrown when the server rejects a request, errors is keyed by field name
 export class GuestReservationError extends Error {
     errors: Record<string, string[]>;
 
@@ -35,6 +45,20 @@ function getXsrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
 
     return match ? decodeURIComponent(match[1]) : '';
+}
+
+// Turns a failed response into an error that carries the field messages
+async function readError(response: Response): Promise<GuestReservationError> {
+    if (response.status === 422) {
+        const body = await response.json();
+
+        return new GuestReservationError(
+            body.message ?? 'Please check your details.',
+            body.errors ?? {},
+        );
+    }
+
+    return new GuestReservationError('Something went wrong. Please try again.');
 }
 
 export async function submitGuestReservation(
@@ -56,23 +80,14 @@ export async function submitGuestReservation(
         return response.json();
     }
 
-    if (response.status === 422) {
-        const body = await response.json();
-
-        throw new GuestReservationError(
-            body.message ?? 'Please check your reservation details.',
-            body.errors ?? {},
-        );
-    }
-
-    throw new GuestReservationError('Something went wrong. Please try again.');
+    throw await readError(response);
 }
 
 // Finds reservations by full access token or full reference code
 export async function lookupGuestReservations(
     query: string,
     signal?: AbortSignal,
-): Promise<GuestReservationRequest[]> {
+): Promise<GuestReservation[]> {
     const response = await fetch(
         `/guest/reservations/lookup?q=${encodeURIComponent(query)}`,
         {
@@ -90,4 +105,35 @@ export async function lookupGuestReservations(
     }
 
     return response.json();
+}
+
+// Sends the proof file with the payment details, the browser sets the multipart header itself
+export async function submitGuestPayment(
+    payload: GuestPaymentPayload,
+): Promise<GuestReservation> {
+    const body = new FormData();
+
+    body.append('access_token', payload.accessToken);
+    body.append('payment_option', payload.paymentOption);
+    body.append('payment_method', payload.paymentMethod);
+    body.append('reference_number', payload.referenceNumber);
+    body.append('remarks', payload.remarks);
+    body.append('proof', payload.proof);
+
+    const response = await fetch('/guest/reservations/payments', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': getXsrfToken(),
+        },
+        body,
+    });
+
+    if (response.ok) {
+        return response.json();
+    }
+
+    throw await readError(response);
 }

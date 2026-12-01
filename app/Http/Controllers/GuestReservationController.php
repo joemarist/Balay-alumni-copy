@@ -20,7 +20,7 @@ use Inertia\Response;
 
 class GuestReservationController extends Controller
 {
-    // Shortest value that can be a booking reference, RSV-XXXXXXXX
+    // Shortest value that can be a booking reference or token, RSV-XXXXXXXX is 12 characters
     private const MIN_LOOKUP_LENGTH = 12;
 
 
@@ -47,10 +47,12 @@ class GuestReservationController extends Controller
             return response()->json([]);
         }
 
+        $token = GuestReservation::normalizeAccessToken($query);
+
         $reservations = GuestReservation::query()
-            ->with(['venue', 'eventPackage'])
-            ->where(function ($builder) use ($query) {
-                $builder->where('access_token', $query)
+            ->with(['venue', 'eventPackage', 'payments'])
+            ->where(function ($builder) use ($query, $token) {
+                $builder->where('access_token', $token)
                     ->orWhere('reference_code', strtoupper($query));
             })
             ->latest()
@@ -122,11 +124,18 @@ class GuestReservationController extends Controller
                 'payment_method' => $data['payment_method'],
                 'special_requests' => $data['special_requests'] ?? null,
                 'total_amount' => $quote['total'],
+
+                // Keep the venue's partial payment policy as it was at booking time
+                'allow_partial_payment' => (bool) $venue->allow_partial_payment,
+                'downpayment_percentage' => $venue->allow_partial_payment
+                    ? $venue->downpayment_percentage
+                    : null,
+
                 'status' => 'Pending',
             ]);
         });
 
-        $reservation->load(['venue', 'eventPackage']);
+        $reservation->load(['venue', 'eventPackage', 'payments']);
 
         return response()->json((new GuestReservationResource($reservation))->resolve(), 201);
     }

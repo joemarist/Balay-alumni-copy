@@ -13,7 +13,9 @@ import { ReservationsPagination } from '@/components/admin-reservations/reservat
 import { ReservationsTable } from '@/components/admin-reservations/reservations-table';
 import { StatCard } from '@/components/admin-reservations/stat-card';
 import type {
+    AdminPayment,
     AdminReservation,
+    ManualPaymentValues,
     ReservationFilters as Filters,
     ReservationPaginator,
     ReservationStatus,
@@ -21,6 +23,7 @@ import type {
 } from '@/components/admin-reservations/types';
 import { Toast } from '@/components/toast';
 import type { ToastData } from '@/components/toast';
+import { formatPeso } from '@/lib/guest-booking-utils';
 
 type Props = {
     reservations: ReservationPaginator;
@@ -30,15 +33,25 @@ type Props = {
 
 const baseUrl = '/admin/reservations';
 
+// First message from the server, or a fallback when there is none
+function firstError(errors: Record<string, string>, fallback: string): string {
+    return Object.values(errors)[0] ?? fallback;
+}
+
 export default function Reservations({
     reservations,
     counts,
     filters,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
-    const [selected, setSelected] = useState<AdminReservation | null>(null);
+    const [selectedId, setSelectedId] = useState<number | null>(null);
     const [isUpdating, setIsUpdating] = useState(false);
     const [toast, setToast] = useState<ToastData | null>(null);
+
+    // Taken from the page data so the details window refreshes after every change
+    const selected =
+        reservations.data.find((reservation) => reservation.id === selectedId) ??
+        null;
 
     const dismissToast = useCallback(() => setToast(null), []);
 
@@ -88,13 +101,13 @@ export default function Reservations({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setSelected(null);
+                    setSelectedId(null);
                     setToast({
                         message: `${reservation.referenceCode} updated to ${status}.`,
                     });
                 },
                 onError: (errors) =>
-                    alert(errors.status ?? 'Could not update the status.'),
+                    alert(firstError(errors, 'Could not update the status.')),
                 onFinish: () => setIsUpdating(false),
             },
         );
@@ -106,14 +119,68 @@ export default function Reservations({
             { staff_notes: note },
             {
                 preserveScroll: true,
+                onSuccess: () =>
+                    setToast({ message: 'Internal note saved successfully.' }),
+                onError: (errors) =>
+                    alert(firstError(errors, 'Could not save the note.')),
+            },
+        );
+    }
+
+    // Confirms or rejects a payment the guest submitted
+    function reviewPayment(
+        payment: AdminPayment,
+        status: 'Confirmed' | 'Rejected',
+        remarks: string,
+    ) {
+        if (
+            status === 'Confirmed' &&
+            !window.confirm(`Confirm this payment of ${formatPeso(payment.amount)}?`)
+        ) {
+            return;
+        }
+
+        setIsUpdating(true);
+
+        router.patch(
+            `${baseUrl}/payments/${payment.id}/status`,
+            { status, admin_remarks: remarks },
+            {
+                preserveScroll: true,
+                onSuccess: () =>
+                    setToast({ message: `Payment ${status.toLowerCase()}.` }),
+                onError: (errors) =>
+                    alert(firstError(errors, 'Could not update the payment.')),
+                onFinish: () => setIsUpdating(false),
+            },
+        );
+    }
+
+    // Records a payment the admin received directly, like cash at the venue
+    function recordPayment(
+        reservation: AdminReservation,
+        values: ManualPaymentValues,
+        onDone: () => void,
+    ) {
+        setIsUpdating(true);
+
+        router.post(
+            `${baseUrl}/${reservation.id}/payments`,
+            {
+                payment_method: values.paymentMethod,
+                amount: values.amount,
+                reference_number: values.referenceNumber,
+                remarks: values.remarks,
+            },
+            {
+                preserveScroll: true,
                 onSuccess: () => {
-                    setSelected((current) =>
-                        current ? { ...current, staffNotes: note } : null,
-                    );
-                    setToast({ message: 'Internal note saved successfully.' });
+                    onDone();
+                    setToast({ message: 'Payment recorded successfully.' });
                 },
                 onError: (errors) =>
-                    alert(errors.staff_notes ?? 'Could not save the note.'),
+                    alert(firstError(errors, 'Could not record the payment.')),
+                onFinish: () => setIsUpdating(false),
             },
         );
     }
@@ -209,7 +276,7 @@ export default function Reservations({
 
                     <ReservationsTable
                         reservations={reservations.data}
-                        onView={setSelected}
+                        onView={(reservation) => setSelectedId(reservation.id)}
                         onChangeStatus={changeStatus}
                     />
 
@@ -225,9 +292,13 @@ export default function Reservations({
                     key={selected.id}
                     reservation={selected}
                     isUpdating={isUpdating}
-                    onClose={() => setSelected(null)}
+                    onClose={() => setSelectedId(null)}
                     onChangeStatus={(status) => changeStatus(selected, status)}
                     onSaveNote={(note) => saveNote(selected, note)}
+                    onReviewPayment={reviewPayment}
+                    onRecordPayment={(values, onDone) =>
+                        recordPayment(selected, values, onDone)
+                    }
                 />
             )}
 

@@ -1,5 +1,6 @@
 import { Ban, Calendar, CheckCircle, Eye, XCircle } from 'lucide-react';
 import { formatPeso } from '@/lib/guest-booking-utils';
+import { PaymentStatusBadge } from './payment-status-badge';
 import { StatusBadge } from './status-badge';
 import type { AdminReservation, ReservationStatus } from './types';
 
@@ -90,8 +91,13 @@ export function ReservationsTable({
                                 <td className="px-4 py-3.5 font-medium text-neutral-700 dark:text-neutral-300">
                                     {res.guestCount} pax
                                 </td>
-                                <td className="px-4 py-3.5 font-semibold text-neutral-900 dark:text-neutral-100">
-                                    {formatPeso(res.totalAmount)}
+                                <td className="px-4 py-3.5">
+                                    <div className="flex flex-col items-start gap-1.5">
+                                        <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                                            {formatPeso(res.totalAmount)}
+                                        </span>
+                                        <PaymentStatusBadge status={res.paymentStatus} />
+                                    </div>
                                 </td>
                                 <td className="px-4 py-3.5">
                                     <StatusBadge status={res.status} />
@@ -111,11 +117,20 @@ export function ReservationsTable({
                                             <>
                                                 <button
                                                     type="button"
+                                                    disabled={!res.canApprove}
                                                     onClick={() =>
                                                         onChangeStatus(res, 'Approved')
                                                     }
-                                                    className={`${iconButton} text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50`}
-                                                    title="Approve Reservation"
+                                                    className={`${iconButton} ${
+                                                        res.canApprove
+                                                            ? 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50'
+                                                            : 'cursor-not-allowed text-neutral-300 dark:text-neutral-700'
+                                                    }`}
+                                                    title={
+                                                        res.canApprove
+                                                            ? 'Approve Reservation'
+                                                            : 'Required payment must be confirmed before approval'
+                                                    }
                                                 >
                                                     <CheckCircle className="size-4" />
                                                 </button>

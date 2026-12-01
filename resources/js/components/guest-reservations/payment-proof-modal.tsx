@@ -2,70 +2,96 @@ import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     FormField,
+    emptySelectClass,
     inputClass,
 } from '@/components/guest-reservations/form-field';
+import { formatPeso } from '@/lib/guest-booking-utils';
+import { getPaymentOptions, getPaymentSummary } from '@/lib/guest-payment';
 import {
-    useGuestReservations,
-    type GuestReservationRequest,
-} from '@/lib/guest-store';
+    GuestReservationError,
+    submitGuestPayment,
+} from '@/lib/guest-reservation-api';
+import type { GuestReservation } from '@/lib/guest-reservation-types';
 
 type Props = {
-    reservation: GuestReservationRequest;
+    reservation: GuestReservation;
     onClose: () => void;
-    onSubmitted: () => void;
+    onSubmitted: (updated: GuestReservation) => void;
 };
+
+type FormState = {
+    option: string;
+    method: string;
+    referenceNumber: string;
+    remarks: string;
+    proof: File | null;
+};
+
+const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+
+const onlineMethods = ['GCash', 'Bank Transfer'];
 
 const labelClass = 'mb-1.5 block text-xs font-semibold text-neutral-700';
 
-const initialForm = {
-    paymentOption: 'full' as 'downpayment' | 'full' | 'balance',
-    method: 'GCash' as 'GCash' | 'Bank Transfer' | 'Cash',
-    referenceNumber: '',
-    remarks: '',
-    proofFileName: '',
-};
-
 export function PaymentProofModal({ reservation, onClose, onSubmitted }: Props) {
-    const { submitPaymentProof } = useGuestReservations();
-    const [form, setForm] = useState(initialForm);
+    const options = getPaymentOptions(reservation);
+    const summary = getPaymentSummary(reservation);
 
-    function updateForm<K extends keyof typeof initialForm>(
-        key: K,
-        value: (typeof initialForm)[K],
-    ) {
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [form, setForm] = useState<FormState>({
+        // A single choice, like the balance, is selected for the guest
+        option: options.length === 1 ? options[0].value : '',
+        method: '',
+        referenceNumber: '',
+        remarks: '',
+        proof: null,
+    });
+
+    const proofTooLarge = form.proof !== null && form.proof.size > MAX_PROOF_BYTES;
+
+    const isValid =
+        form.option !== '' &&
+        form.method !== '' &&
+        form.referenceNumber.trim() !== '' &&
+        form.proof !== null &&
+        !proofTooLarge;
+
+
+    function updateForm<K extends keyof FormState>(key: K, value: FormState[K]) {
         setForm((current) => ({ ...current, [key]: value }));
     }
 
-    function handleSubmit(e: FormEvent) {
+    async function handleSubmit(e: FormEvent) {
         e.preventDefault();
 
-        if (!form.referenceNumber.trim()) {
-            alert('Please enter your payment reference number.');
-
+        if (!isValid || isSubmitting || form.proof === null) {
             return;
         }
 
-        if (!form.proofFileName) {
-            alert('Please select your payment proof image or PDF.');
+        setIsSubmitting(true);
 
-            return;
+        try {
+            const updated = await submitGuestPayment({
+                accessToken: reservation.accessToken,
+                paymentOption: form.option,
+                paymentMethod: form.method,
+                referenceNumber: form.referenceNumber.trim(),
+                remarks: form.remarks.trim(),
+                proof: form.proof,
+            });
+
+            onSubmitted(updated);
+        } catch (error) {
+            if (error instanceof GuestReservationError) {
+                const [, messages] = Object.entries(error.errors)[0] ?? [];
+
+                alert(messages?.[0] ?? error.message);
+            } else {
+                alert('Something went wrong. Please try again.');
+            }
+        } finally {
+            setIsSubmitting(false);
         }
-
-        const amount =
-            form.paymentOption === 'downpayment'
-                ? Math.round(reservation.totalAmount * 0.5)
-                : reservation.totalAmount;
-
-        submitPaymentProof(reservation.id, {
-            paymentType: form.paymentOption,
-            paymentMethod: form.method,
-            referenceNumber: form.referenceNumber.trim(),
-            amount,
-            proofFileName: form.proofFileName,
-            remarks: form.remarks.trim(),
-        });
-
-        onSubmitted();
     }
 
     return (
@@ -80,11 +106,10 @@ export function PaymentProofModal({ reservation, onClose, onSubmitted }: Props) 
                 <div className="flex items-start justify-between gap-3 border-b border-neutral-100 pb-4">
                     <div className="min-w-0">
                         <h2 className="font-serif text-lg font-bold text-[#3A1A1F]">
-                            Submit Guest Payment Proof
+                            Submit Payment Proof
                         </h2>
                         <p className="break-all font-mono text-xs text-[#6B1E28]">
-                            {reservation.referenceCode} · Token:{' '}
-                            {reservation.accessToken}
+                            {reservation.referenceCode}
                         </p>
                     </div>
                     <button
@@ -96,52 +121,89 @@ export function PaymentProofModal({ reservation, onClose, onSubmitted }: Props) 
                     </button>
                 </div>
 
+                {/* Where the reservation stands */}
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#fcf8f5] p-3 text-center">
+                    <div>
+                        <p className="text-[11px] text-[#8c6e73]">Total</p>
+                        <p className="text-sm font-bold text-[#32191e]">
+                            {formatPeso(reservation.totalAmount)}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-[11px] text-[#8c6e73]">Confirmed Paid</p>
+                        <p className="text-sm font-bold text-emerald-700">
+                            {formatPeso(summary.confirmed)}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-[11px] text-[#8c6e73]">Remaining</p>
+                        <p className="text-sm font-bold text-[#7d1933]">
+                            {formatPeso(summary.remaining)}
+                        </p>
+                    </div>
+                </div>
+
                 <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
-                    <FormField label="Payment Option" labelClassName={labelClass}>
+                    <FormField
+                        label="Payment Option"
+                        labelClassName={labelClass}
+                        required
+                    >
                         <select
-                            value={form.paymentOption}
-                            onChange={(e) =>
-                                updateForm(
-                                    'paymentOption',
-                                    e.target.value as typeof form.paymentOption,
-                                )
-                            }
-                            className={inputClass}
+                            required
+                            value={form.option}
+                            onChange={(e) => updateForm('option', e.target.value)}
+                            className={`${inputClass} ${
+                                form.option === '' ? emptySelectClass : ''
+                            }`}
                         >
-                            <option value="full">
-                                Full Payment (₱
-                                {reservation.totalAmount.toLocaleString()})
+                            <option value="" disabled>
+                                Select payment option
                             </option>
-                            <option value="downpayment">
-                                50% Downpayment (₱
-                                {Math.round(
-                                    reservation.totalAmount * 0.5,
-                                ).toLocaleString()}
-                                )
-                            </option>
+                            {options.map((option) => (
+                                <option
+                                    key={option.value}
+                                    value={option.value}
+                                    className="text-neutral-700"
+                                >
+                                    {option.label}
+                                </option>
+                            ))}
                         </select>
                     </FormField>
 
-                    <FormField label="Payment Method" labelClassName={labelClass}>
+                    <FormField
+                        label="Payment Method"
+                        labelClassName={labelClass}
+                        required
+                    >
                         <select
+                            required
                             value={form.method}
-                            onChange={(e) =>
-                                updateForm(
-                                    'method',
-                                    e.target.value as typeof form.method,
-                                )
-                            }
-                            className={inputClass}
+                            onChange={(e) => updateForm('method', e.target.value)}
+                            className={`${inputClass} ${
+                                form.method === '' ? emptySelectClass : ''
+                            }`}
                         >
-                            <option value="GCash">GCash</option>
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="Cash">Cash</option>
+                            <option value="" disabled>
+                                Select payment method
+                            </option>
+                            {onlineMethods.map((method) => (
+                                <option
+                                    key={method}
+                                    value={method}
+                                    className="text-neutral-700"
+                                >
+                                    {method}
+                                </option>
+                            ))}
                         </select>
                     </FormField>
 
                     <FormField
                         label="Transaction Reference Number"
                         labelClassName={labelClass}
+                        required
                     >
                         <input
                             type="text"
@@ -156,32 +218,32 @@ export function PaymentProofModal({ reservation, onClose, onSubmitted }: Props) 
                     </FormField>
 
                     <FormField
-                        label="Upload Receipt / Proof (JPG, PNG, PDF)"
+                        label="Upload Receipt / Proof (JPG, PNG, PDF, up to 10 MB)"
                         labelClassName={labelClass}
+                        required
                     >
                         <input
                             type="file"
-                            accept=".jpg,.jpeg,.png,.webp,.pdf"
                             required
+                            accept=".jpg,.jpeg,.png,.webp,.pdf"
                             onChange={(e) =>
-                                updateForm(
-                                    'proofFileName',
-                                    e.target.files?.[0]?.name || '',
-                                )
+                                updateForm('proof', e.target.files?.[0] ?? null)
                             }
                             className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
                         />
+                        {proofTooLarge && (
+                            <p className="mt-1.5 text-xs text-red-600">
+                                File must be 10 MB or smaller.
+                            </p>
+                        )}
                     </FormField>
 
-                    <FormField
-                        label="Remarks (optional)"
-                        labelClassName={labelClass}
-                    >
+                    <FormField label="Remarks (optional)" labelClassName={labelClass}>
                         <input
                             type="text"
                             value={form.remarks}
                             onChange={(e) => updateForm('remarks', e.target.value)}
-                            placeholder="Optional notes for cashier/admin"
+                            placeholder="Optional notes for the staff"
                             className={inputClass}
                         />
                     </FormField>
@@ -189,16 +251,18 @@ export function PaymentProofModal({ reservation, onClose, onSubmitted }: Props) 
                     <div className="flex justify-end gap-2 border-t border-neutral-100 pt-4">
                         <button
                             type="button"
+                            disabled={isSubmitting}
                             onClick={onClose}
-                            className="cursor-pointer rounded-xl border border-neutral-200 px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+                            className="cursor-pointer rounded-xl border border-neutral-200 px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="cursor-pointer rounded-xl bg-[#6B1E28] px-5 py-2 text-xs font-semibold text-white hover:bg-[#5A1821]"
+                            disabled={!isValid || isSubmitting}
+                            className="cursor-pointer rounded-xl bg-[#6B1E28] px-5 py-2 text-xs font-semibold text-white hover:bg-[#5A1821] disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            Submit Payment Proof
+                            {isSubmitting ? 'Submitting...' : 'Submit Payment Proof'}
                         </button>
                     </div>
                 </form>

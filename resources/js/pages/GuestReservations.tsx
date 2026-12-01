@@ -1,7 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { GuestHeader } from '@/components/guest-header';
 import { GuestBookVenueModal } from '@/components/guest-reservations/guest-book-venue-modal';
 import { PackageDetailModal } from '@/components/guest-reservations/package-detail-modal';
 import { PackagesSection } from '@/components/guest-reservations/packages-section';
@@ -10,11 +9,13 @@ import { SectionTabs } from '@/components/guest-reservations/section-tabs';
 import { TokenQuickBar } from '@/components/guest-reservations/token-quick-bar';
 import { TrackingSection } from '@/components/guest-reservations/tracking-section';
 import { VenuesSection } from '@/components/guest-reservations/venues-section';
+import { GuestHeader } from '@/components/guest-header';
 import {
     useGuestDeepLink,
     type GuestSection,
 } from '@/hooks/use-guest-deep-link';
 import { useGuestReservationLookup } from '@/hooks/use-guest-reservation-lookup';
+import type { GuestReservation } from '@/lib/guest-reservation-types';
 import type {
     GuestEventPackage,
     GuestPackageVenue,
@@ -49,13 +50,16 @@ export default function GuestReservations({ venues }: Props) {
     // Tracking tab state
     const [tokenQuery, setTokenQuery] = useState('');
     const [uploadReservation, setUploadReservation] =
-        useState<GuestReservationRequest | null>(null);
+        useState<GuestReservation | null>(null);
     const [copiedToken, setCopiedToken] = useState<string | null>(null);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
     // Reservations come from the database, searched by full token or reference
-    const { results: foundReservations, isSearching } =
-        useGuestReservationLookup(tokenQuery);
+    const {
+        results: foundReservations,
+        isSearching,
+        replaceReservation,
+    } = useGuestReservationLookup(tokenQuery);
 
     useGuestDeepLink({
         venues,
@@ -118,6 +122,15 @@ export default function GuestReservations({ venues }: Props) {
         setActiveSection('tracking');
         showToast(
             `${label} ${created.referenceCode} created! Your Guest Token: ${created.accessToken}`,
+        );
+    }
+
+    // The server returns the updated reservation, so the ticket changes without searching again
+    function handlePaymentSubmitted(updated: GuestReservation) {
+        replaceReservation(updated);
+        setUploadReservation(null);
+        showToast(
+            'Payment proof submitted successfully! Please wait for staff verification.',
         );
     }
 
@@ -231,12 +244,7 @@ export default function GuestReservations({ venues }: Props) {
                 <PaymentProofModal
                     reservation={uploadReservation}
                     onClose={() => setUploadReservation(null)}
-                    onSubmitted={() => {
-                        setUploadReservation(null);
-                        showToast(
-                            'Payment proof submitted successfully! Please wait for staff verification.',
-                        );
-                    }}
+                    onSubmitted={handlePaymentSubmitted}
                 />
             )}
         </>

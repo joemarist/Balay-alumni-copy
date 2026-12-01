@@ -1,8 +1,14 @@
 import { X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { formatPeso, formatPesoShort } from '@/lib/guest-booking-utils';
+import { formatPesoShort } from '@/lib/guest-booking-utils';
+import { PaymentSection } from './payment-section';
 import { StatusBadge } from './status-badge';
-import type { AdminReservation, ReservationStatus } from './types';
+import type {
+    AdminPayment,
+    AdminReservation,
+    ManualPaymentValues,
+    ReservationStatus,
+} from './types';
 
 type Props = {
     reservation: AdminReservation;
@@ -10,6 +16,12 @@ type Props = {
     onClose: () => void;
     onChangeStatus: (status: ReservationStatus) => void;
     onSaveNote: (note: string) => void;
+    onReviewPayment: (
+        payment: AdminPayment,
+        status: 'Confirmed' | 'Rejected',
+        remarks: string,
+    ) => void;
+    onRecordPayment: (values: ManualPaymentValues, onDone: () => void) => void;
 };
 
 const cardClass =
@@ -41,21 +53,28 @@ function DetailItem({
 
 // Buttons shown depend on the current status
 function StatusActions({
-    status,
+    reservation,
     isUpdating,
     onChangeStatus,
 }: {
-    status: string;
+    reservation: AdminReservation;
     isUpdating: boolean;
     onChangeStatus: (status: ReservationStatus) => void;
 }) {
+    const { status, canApprove } = reservation;
+
     if (status === 'Pending') {
         return (
             <>
                 <button
                     type="button"
-                    disabled={isUpdating}
+                    disabled={isUpdating || !canApprove}
                     onClick={() => onChangeStatus('Approved')}
+                    title={
+                        canApprove
+                            ? 'Approve Booking'
+                            : 'Required payment must be confirmed before approval'
+                    }
                     className={`${actionButton} bg-emerald-600 text-white hover:bg-emerald-700`}
                 >
                     Approve Booking
@@ -117,6 +136,8 @@ export function ReservationDetailsModal({
     onClose,
     onChangeStatus,
     onSaveNote,
+    onReviewPayment,
+    onRecordPayment,
 }: Props) {
     const [note, setNote] = useState(reservation.staffNotes);
 
@@ -200,9 +221,6 @@ export function ReservationDetailsModal({
                                 </DetailItem>
                             )}
                         </div>
-                        <div className={`mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${reservation.venuePrepared ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300'}`}>
-                            {reservation.status !== 'Approved' && reservation.status !== 'Completed' ? 'Preparation begins after booking approval' : reservation.venuePrepared ? '✓ Venue Prepared' : 'Venue Preparation in Progress'}
-                        </div>
                         {reservation.specialRequests && (
                             <p className="mt-3 border-t border-neutral-200 pt-3 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
                                 <span className="font-semibold">
@@ -213,26 +231,12 @@ export function ReservationDetailsModal({
                         )}
                     </div>
 
-                    <div
-                        className={`${cardClass} flex items-center justify-between`}
-                    >
-                        <div>
-                            <p className="text-xs text-neutral-400">
-                                Total Booking Rate
-                            </p>
-                            <p className="text-lg font-bold text-[#6B1E28] dark:text-[#F7E3E0]">
-                                {formatPeso(reservation.totalAmount)}
-                            </p>
-                        </div>
-                        <div className="text-right">
-                            <p className="text-xs text-neutral-400">
-                                Chosen Payment Method
-                            </p>
-                            <p className="font-semibold text-neutral-900 dark:text-neutral-100">
-                                {reservation.paymentMethod}
-                            </p>
-                        </div>
-                    </div>
+                    <PaymentSection
+                        reservation={reservation}
+                        isUpdating={isUpdating}
+                        onReviewPayment={onReviewPayment}
+                        onRecordPayment={onRecordPayment}
+                    />
 
                     {/* Internal staff notes */}
                     <div>
@@ -259,27 +263,38 @@ export function ReservationDetailsModal({
                 </div>
 
                 {/* Footer */}
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs text-neutral-400">
-                            Current Status:
-                        </span>
-                        <StatusBadge status={reservation.status} />
-                    </div>
+                <div className="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+                    {reservation.status === 'Pending' && !reservation.canApprove && (
+                        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                            Approval needs at least PHP{' '}
+                            {reservation.requiredAmount.toLocaleString()} confirmed.
+                            Confirmed so far: PHP{' '}
+                            {reservation.confirmedAmount.toLocaleString()}.
+                        </p>
+                    )}
 
-                    <div className="flex items-center gap-2">
-                        <StatusActions
-                            status={reservation.status}
-                            isUpdating={isUpdating}
-                            onChangeStatus={onChangeStatus}
-                        />
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
-                        >
-                            Close
-                        </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs text-neutral-400">
+                                Current Status:
+                            </span>
+                            <StatusBadge status={reservation.status} />
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <StatusActions
+                                reservation={reservation}
+                                isUpdating={isUpdating}
+                                onChangeStatus={onChangeStatus}
+                            />
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                            >
+                                Close
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -1,15 +1,15 @@
 import { KeyRound, Search, X } from 'lucide-react';
-import type { GuestReservationRequest } from '@/lib/guest-store';
+import type { GuestReservation } from '@/lib/guest-reservation-types';
 import { ReservationTicket } from './reservation-ticket';
 
 type Props = {
     tokenQuery: string;
     onTokenQueryChange: (value: string) => void;
-    reservations: GuestReservationRequest[];
+    reservations: GuestReservation[];
     isSearching: boolean;
     copiedToken: string | null;
     onCopyToken: (token: string) => void;
-    onSubmitProof: (reservation: GuestReservationRequest) => void;
+    onSubmitProof: (reservation: GuestReservation) => void;
 };
 
 // Track tab: token search, results stay hidden until something is typed
@@ -52,7 +52,7 @@ export function TrackingSection({
                             autoFocus
                             value={tokenQuery}
                             onChange={(e) => onTokenQueryChange(e.target.value)}
-                            placeholder="Type or paste your Guest Access Token (e.g. gst_res_...)"
+                            placeholder="Type or paste your Guest Access Token (e.g. gst-res-K7M2P)"
                             className="h-12 w-full rounded-2xl border border-[#d8bec2] bg-[#fcf8f5] pl-10 pr-10 font-mono text-xs text-[#27191b] shadow-2xs transition placeholder:font-sans focus:border-[#7d1933] focus:bg-white focus:outline-none sm:pl-12 sm:text-sm"
                         />
                         {tokenQuery && (

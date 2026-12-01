@@ -2,7 +2,6 @@ import {
     Calendar,
     Check,
     Clock,
-    CheckCircle2,
     Copy,
     CreditCard,
     Mail,
@@ -11,14 +10,36 @@ import {
     User,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { GuestReservationRequest } from '@/lib/guest-store';
+import { canSubmitPayment, getPaymentSummary } from '@/lib/guest-payment';
+import type {
+    GuestPayment,
+    GuestPaymentStatus,
+    GuestReservation,
+} from '@/lib/guest-reservation-types';
 
 type Props = {
-    reservation: GuestReservationRequest;
+    reservation: GuestReservation;
     copiedToken: string | null;
     onCopyToken: (token: string) => void;
-    onSubmitProof: (reservation: GuestReservationRequest) => void;
+    onSubmitProof: (reservation: GuestReservation) => void;
 };
+
+const iconClass = 'mt-0.5 size-4 shrink-0 text-[#7d1933]';
+const sectionTitleClass =
+    'mb-3 text-[11px] font-bold uppercase tracking-[0.18em] text-[#7d1933]';
+
+const paymentStatusStyles: Record<GuestPaymentStatus, string> = {
+    Pending: 'bg-amber-100 text-amber-800',
+    Confirmed: 'bg-emerald-100 text-emerald-800',
+    Rejected: 'bg-rose-100 text-rose-800',
+};
+
+const paymentTypeLabels: Record<string, string> = {
+    full: 'Full Payment',
+    downpayment: 'Downpayment',
+    balance: 'Balance',
+};
+
 
 // Label and value pair used in the reservation details grid
 function DetailItem({
@@ -80,16 +101,113 @@ function MoneyItem({
     return (
         <div className={className}>
             <p className="text-xs text-[#8c6e73]">{label}</p>
-            <p className={`font-serif text-base font-bold sm:text-lg ${amountClassName}`}>
+            <p
+                className={`font-serif text-base font-bold sm:text-lg ${amountClassName}`}
+            >
                 ₱{amount.toLocaleString()}
             </p>
         </div>
     );
 }
 
-const iconClass = 'mt-0.5 size-4 shrink-0 text-[#7d1933]';
-const sectionTitleClass =
-    'mb-3 text-[11px] font-bold uppercase tracking-[0.18em] text-[#7d1933]';
+// Every payment the guest submitted and what staff decided
+function PaymentHistory({ payments }: { payments: GuestPayment[] }) {
+    if (payments.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="rounded-2xl border border-[#eadfd9] bg-white p-4">
+            <p className={sectionTitleClass}>Payment History</p>
+            <ul className="space-y-2.5 text-sm">
+                {payments.map((payment) => (
+                    <li key={payment.id} className="rounded-xl bg-[#fcf8f5] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#32191e]">
+                                {paymentTypeLabels[payment.paymentType] ??
+                                    payment.paymentType}{' '}
+                                · ₱{payment.amount.toLocaleString()}
+                            </span>
+                            <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${paymentStatusStyles[payment.status]}`}
+                            >
+                                {payment.status}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-xs text-[#765f63]">
+                            {payment.paymentMethod} · Ref: {payment.referenceNumber}
+                        </p>
+                        {payment.status === 'Rejected' && payment.adminRemarks && (
+                            <p className="mt-1 text-xs text-rose-700">
+                                Reason: {payment.adminRemarks}
+                            </p>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+// The button or message next to the money box, depends on where the payment stands
+function PaymentAction({
+    reservation,
+    onSubmitProof,
+}: {
+    reservation: GuestReservation;
+    onSubmitProof: (reservation: GuestReservation) => void;
+}) {
+    const { confirmed, remaining, hasPending } = getPaymentSummary(reservation);
+    const status: string = reservation.status;
+
+    const notice =
+        'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-center text-xs font-semibold sm:w-auto';
+
+    if (remaining === 0) {
+        return (
+            <span className={`${notice} bg-emerald-50 text-emerald-800`}>
+                <Check className="size-4 shrink-0" />
+                Fully Paid
+            </span>
+        );
+    }
+
+    if (hasPending) {
+        return (
+            <span className={`${notice} bg-amber-50 text-amber-800`}>
+                <Clock className="size-4 shrink-0" />
+                Awaiting Verification
+            </span>
+        );
+    }
+
+    if (status !== 'Pending' && status !== 'Approved') {
+        return (
+            <span className={`${notice} bg-neutral-100 text-neutral-600`}>
+                Closed for payment
+            </span>
+        );
+    }
+
+    if (canSubmitPayment(reservation)) {
+        return (
+            <button
+                type="button"
+                onClick={() => onSubmitProof(reservation)}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1E28] px-5 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#581821] active:scale-95 sm:w-auto"
+            >
+                <Upload className="size-4" />
+                {confirmed > 0 ? 'Pay Remaining Balance' : 'Submit Payment Proof'}
+            </button>
+        );
+    }
+
+    return (
+        <span className={`${notice} bg-neutral-100 text-neutral-600`}>
+            Pay in cash at the venue. Staff will record your payment.
+        </span>
+    );
+}
 
 export function ReservationTicket({
     reservation,
@@ -97,32 +215,28 @@ export function ReservationTicket({
     onCopyToken,
     onSubmitProof,
 }: Props) {
-    const payments = reservation.payments ?? [];
-
-    const confirmedAmount = payments
-        .filter((p) => p.status === 'Confirmed')
-        .reduce((sum, p) => sum + p.amount, 0);
-    const hasPendingPayment = payments.some((p) => p.status === 'Pending');
-    const remainingBalance = Math.max(
-        0,
-        reservation.totalAmount - confirmedAmount,
-    );
+    const { confirmed, remaining, hasPending } = getPaymentSummary(reservation);
     const isCopied = copiedToken === reservation.accessToken;
 
-    const paymentBadge = hasPendingPayment
+    const paymentBadge = hasPending
         ? {
               className: 'bg-amber-100 text-amber-800',
               text: 'Payment Pending Verification',
           }
-        : confirmedAmount > 0
+        : confirmed > 0 && remaining === 0
           ? {
                 className: 'bg-emerald-100 text-emerald-800',
                 text: 'Payment Confirmed',
             }
-          : {
-                className: 'bg-rose-100 text-rose-800',
-                text: 'Awaiting Payment Proof',
-            };
+          : confirmed > 0
+            ? {
+                  className: 'bg-sky-100 text-sky-800',
+                  text: 'Partially Paid',
+              }
+            : {
+                  className: 'bg-rose-100 text-rose-800',
+                  text: 'Awaiting Payment Proof',
+              };
 
     return (
         <div className="overflow-hidden rounded-3xl border border-[#eadfd9] bg-white shadow-md">
@@ -259,12 +373,9 @@ export function ReservationTicket({
                     )}
                 </div>
 
-                <div className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${reservation.venuePrepared ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-                    {reservation.venuePrepared ? <CheckCircle2 className="size-4" /> : <Clock className="size-4" />}
-                    {reservation.status !== 'Approved' && reservation.status !== 'Completed' ? 'Preparation status will appear after booking approval' : reservation.venuePrepared ? 'Venue Prepared — ready for your event' : 'Venue Preparation in Progress'}
-                </div>
+                <PaymentHistory payments={reservation.payments} />
 
-                {/* Money breakdown and payment proof button */}
+                {/* Money breakdown and payment action */}
                 <div className="flex flex-col justify-between gap-4 rounded-2xl bg-[#fcf8f5] p-4 sm:flex-row sm:items-center">
                     <div className="grid flex-1 grid-cols-1 gap-2.5 divide-y divide-[#eadfd9]/70 sm:grid-cols-3 sm:gap-3 sm:divide-y-0">
                         <MoneyItem
@@ -275,33 +386,22 @@ export function ReservationTicket({
                         />
                         <MoneyItem
                             label="Confirmed Paid"
-                            amount={confirmedAmount}
+                            amount={confirmed}
                             amountClassName="text-emerald-700"
                             className="flex items-center justify-between pt-2 sm:block sm:pt-0"
                         />
                         <MoneyItem
                             label="Remaining Balance"
-                            amount={remainingBalance}
+                            amount={remaining}
                             amountClassName="text-[#7d1933]"
                             className="flex items-center justify-between pt-2 sm:block sm:pt-0"
                         />
                     </div>
 
-                    {!hasPendingPayment && remainingBalance > 0 ? (
-                        <button
-                            type="button"
-                            onClick={() => onSubmitProof(reservation)}
-                            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1E28] px-5 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#581821] active:scale-95 sm:w-auto"
-                        >
-                            <Upload className="size-4" />
-                            Submit Payment Proof
-                        </button>
-                    ) : (
-                        <span className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 sm:w-auto">
-                            <Clock className="size-4" />
-                            Awaiting Staff Verification
-                        </span>
-                    )}
+                    <PaymentAction
+                        reservation={reservation}
+                        onSubmitProof={onSubmitProof}
+                    />
                 </div>
             </div>
         </div>

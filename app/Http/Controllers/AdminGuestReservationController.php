@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\GuestReservationResource;
 use App\Models\GuestReservation;
+use App\Models\GuestReservationPayment;
 use App\Models\VenueBlock;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -27,12 +28,12 @@ class AdminGuestReservationController extends Controller
 
     public function index(Request $request): Response
     {
-        $this->authorizeStaff($request);
+        $this->authorizeAdmin($request);
 
         $filters = $this->filters($request);
 
         $reservations = $this->filteredQuery($filters)
-            ->with(['venue', 'eventPackage'])
+            ->with(['venue', 'eventPackage', 'payments.reviewer'])
             ->orderByDesc('created_at')
             ->paginate(15)
             ->withQueryString()
@@ -48,10 +49,10 @@ class AdminGuestReservationController extends Controller
     // Downloads every reservation that matches the current filters
     public function export(Request $request): StreamedResponse
     {
-        $this->authorizeStaff($request);
+        $this->authorizeAdmin($request);
 
         $reservations = $this->filteredQuery($this->filters($request))
-            ->with(['venue', 'eventPackage'])
+            ->with(['venue', 'eventPackage', 'payments'])
             ->orderByDesc('created_at')
             ->get();
 
@@ -62,10 +63,12 @@ class AdminGuestReservationController extends Controller
 
             fputcsv($output, [
                 'Reference', 'Guest', 'Email', 'Phone', 'Venue', 'Package', 'Event Type',
-                'Date', 'Start', 'End', 'Guests', 'Amount', 'Status',
+                'Date', 'Start', 'End', 'Guests', 'Amount', 'Confirmed Paid', 'Payment Status', 'Status',
             ]);
 
             foreach ($reservations as $reservation) {
+                $summary = $this->paymentSummary($reservation);
+
                 fputcsv($output, [
                     $reservation->reference_code,
                     $this->csvSafe($reservation->guest_name),
@@ -79,6 +82,8 @@ class AdminGuestReservationController extends Controller
                     Carbon::parse($reservation->end_time)->format('g:i A'),
                     $reservation->guest_count,
                     number_format($reservation->total_amount, 2, '.', ''),
+                    number_format($summary['confirmedAmount'], 2, '.', ''),
+                    $summary['paymentStatus'],
                     $reservation->status,
                 ]);
             }
@@ -89,7 +94,7 @@ class AdminGuestReservationController extends Controller
 
     public function updateStatus(Request $request, GuestReservation $guestReservation): RedirectResponse
     {
-        $this->authorizeStaff($request);
+        $this->authorizeAdmin($request);
 
         $data = $request->validate([
             'status' => ['required', Rule::in(self::STATUSES)],
@@ -97,46 +102,42 @@ class AdminGuestReservationController extends Controller
 
         $status = $data['status'];
 
-        // Reopening or approving must not collide with another active booking
-        if (in_array($status, self::ACTIVE_STATUSES, true) && $this->hasConflict($guestReservation)) {
-            $this->fail('Another active reservation already uses this venue, date, and time.');
-        }
+        DB::transaction(function () use ($request, $guestReservation, $status) {
+            $reservation = GuestReservation::query()
+                ->whereKey($guestReservation->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($status === 'Approved') {
-            $this->assertCanApprove($guestReservation);
-        }
-
-        $updates = [
-            'status' => $status,
-            'venue_prepared_at' => in_array($status, ['Approved', 'Completed'], true) ? $guestReservation->venue_prepared_at : null,
-        ];
-
-        if ($status === 'Approved' && empty($guestReservation->preparation_checklist)) {
-            $lines = preg_split('/\\r\\n|\\r|\\n/', trim((string) $guestReservation->special_requests)) ?: [];
-            $items = collect($lines)
-                ->map(fn (string $line) => trim(preg_replace('/^[-*•]\\s*/u', '', $line)))
-                ->filter()
-                ->values();
-
-            if ($items->isEmpty()) {
-                $items = collect(['Complete standard venue setup and final inspection.']);
+            // Reopening or approving must not collide with another active booking
+            if (in_array($status, self::ACTIVE_STATUSES, true) && $this->hasConflict($reservation)) {
+                $this->fail('Another active reservation already uses this venue, date, and time.');
             }
 
-            $updates['preparation_checklist'] = $items->map(fn (string $text) => [
-                'id' => (string) Str::uuid(),
-                'text' => $text,
-                'done' => false,
-            ])->all();
-        }
+            if ($status === 'Approved') {
+                $this->assertCanApprove($reservation);
+            }
 
-        $guestReservation->update($updates);
+            $reservation->update(['status' => $status]);
+
+            // A rejected or cancelled reservation cannot keep payments waiting for review
+            if (in_array($status, ['Rejected', 'Cancelled'], true)) {
+                $reservation->payments()
+                    ->where('status', GuestReservationPayment::STATUS_PENDING)
+                    ->update([
+                        'status' => GuestReservationPayment::STATUS_REJECTED,
+                        'admin_remarks' => "Automatically rejected because the reservation was {$status}.",
+                        'reviewed_by' => $request->user()->id,
+                        'reviewed_at' => now(),
+                    ]);
+            }
+        });
 
         return back();
     }
 
     public function updateNotes(Request $request, GuestReservation $guestReservation): RedirectResponse
     {
-        $this->authorizeStaff($request);
+        $this->authorizeAdmin($request);
 
         $data = $request->validate([
             'staff_notes' => ['nullable', 'string', 'max:2000'],
@@ -183,8 +184,63 @@ class AdminGuestReservationController extends Controller
     {
         $data = (new GuestReservationResource($reservation))->resolve();
 
-        return Arr::except($data, ['accessToken']) + [
+        return Arr::except($data, ['accessToken', 'payments']) + [
             'staffNotes' => $reservation->staff_notes ?? '',
+            'payments' => $reservation->payments
+                ->map(fn (GuestReservationPayment $payment) => $this->paymentPayload($payment))
+                ->values()
+                ->all(),
+        ] + $this->paymentSummary($reservation);
+    }
+
+    // One payment with the review details and the link to its private proof file
+    private function paymentPayload(GuestReservationPayment $payment): array
+    {
+        return [
+            'id' => $payment->id,
+            'paymentType' => $payment->payment_type,
+            'paymentMethod' => $payment->payment_method,
+            'referenceNumber' => $payment->reference_number,
+            'amount' => $payment->amount,
+            'remarks' => $payment->remarks ?? '',
+            'adminRemarks' => $payment->admin_remarks ?? '',
+            'status' => $payment->status,
+            'submittedAt' => ($payment->submitted_at ?? $payment->created_at)->toIso8601String(),
+            'reviewedAt' => $payment->reviewed_at?->toIso8601String(),
+            'reviewerName' => $payment->reviewer?->name,
+            'proofUrl' => $payment->proof_path
+                ? "/admin/reservations/payments/{$payment->id}/proof"
+                : null,
+        ];
+    }
+
+    // Payment totals worked out from the payments already loaded on the reservation
+    private function paymentSummary(GuestReservation $reservation): array
+    {
+        $confirmedCents = (int) round(
+            $reservation->payments
+                ->where('status', GuestReservationPayment::STATUS_CONFIRMED)
+                ->sum('amount') * 100
+        );
+
+        $hasPending = $reservation->payments
+            ->contains('status', GuestReservationPayment::STATUS_PENDING);
+
+        $totalCents = $reservation->totalCents();
+        $requiredCents = $reservation->requiredCents();
+
+        $paymentStatus = match (true) {
+            $hasPending => 'Pending',
+            $totalCents > 0 && $confirmedCents >= $totalCents => 'Paid',
+            $confirmedCents > 0 => 'Partially Paid',
+            default => 'Unpaid',
+        };
+
+        return [
+            'paymentStatus' => $paymentStatus,
+            'confirmedAmount' => $confirmedCents / 100,
+            'requiredAmount' => $requiredCents / 100,
+            'canApprove' => $confirmedCents >= $requiredCents,
         ];
     }
 
@@ -215,9 +271,13 @@ class AdminGuestReservationController extends Controller
             ->exists();
     }
 
-    // Same checks the old approval used: capacity and blocked dates
+    // Approval needs the required payment, a fitting guest count and an unblocked date
     private function assertCanApprove(GuestReservation $reservation): void
     {
+        if ($reservation->confirmedCents() < $reservation->requiredCents()) {
+            $this->fail('This reservation cannot be approved until its required payment has been confirmed.');
+        }
+
         $venue = $reservation->venue;
         $min = $venue->minimum_capacity_pax;
         $max = $venue->maximum_capacity_pax;
@@ -249,9 +309,9 @@ class AdminGuestReservationController extends Controller
         throw ValidationException::withMessages(['status' => $message]);
     }
 
-    // Same roles that were allowed on the old reservations page
-    private function authorizeStaff(Request $request): void
+    // Reservations and payments are handled by the admin only, staff only prepare the venue
+    private function authorizeAdmin(Request $request): void
     {
-        abort_unless($request->user()?->hasAnyRole(['admin', 'superadmin', 'staff']), 403);
+        abort_unless($request->user()?->hasAnyRole(['admin', 'superadmin']), 403);
     }
 }

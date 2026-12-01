@@ -13,7 +13,8 @@ use App\Http\Controllers\SchedulingController;
 use App\Http\Controllers\GuestCafeController;
 use App\Http\Controllers\GuestReservationController;
 use App\Http\Controllers\AdminGuestReservationController;
-use App\Http\Controllers\StaffAssignedEventsController;
+use App\Http\Controllers\GuestPaymentController;
+use App\Http\Controllers\AdminGuestPaymentController;
 
 
 /*
@@ -40,6 +41,10 @@ Route::post('/guest/reservations', [GuestReservationController::class, 'store'])
 Route::get('/guest/reservations/lookup', [GuestReservationController::class, 'lookup'])
     ->middleware('throttle:30,1')
     ->name('guest.reservations.lookup');
+//payment
+Route::post('/guest/reservations/payments', [GuestPaymentController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('guest.reservations.payments.store');
 
 
 // GUEST CAFE (public: guests order without an account)
@@ -147,6 +152,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
         'admin/reservations/{guestReservation}/notes',
         [AdminGuestReservationController::class, 'updateNotes']
     )->name('admin.reservations.notes');
+
+        Route::get(
+        'admin/reservations/payments/{payment}/proof',
+        [AdminGuestPaymentController::class, 'proof']
+    )->name('admin.reservations.payments.proof');
+
+    Route::patch(
+        'admin/reservations/payments/{payment}/status',
+        [AdminGuestPaymentController::class, 'updateStatus']
+    )->name('admin.reservations.payments.status');
+
+    Route::post(
+        'admin/reservations/{guestReservation}/payments',
+        [AdminGuestPaymentController::class, 'store']
+    )->name('admin.reservations.payments.store');
 
 
     // SCHEDULING
@@ -301,11 +321,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('staff-dashboard', 'StaffDashboard')
         ->name('staff.dashboard');
 
-    Route::get('assigned-events', [StaffAssignedEventsController::class, 'index'])
+    Route::inertia('assigned-events', 'StaffAssigned-Events')
         ->name('events');
-
-    Route::patch('assigned-events/{guestReservation}/checklist', [StaffAssignedEventsController::class, 'updateChecklist'])
-        ->name('events.checklist');
 
     Route::get('staff-cafe', [OrderController::class, 'staffIndex'])
         ->name('staff.cafe');

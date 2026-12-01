@@ -84,7 +84,6 @@ export type GuestReservationRequest = {
     specialRequests: string;
     totalAmount: number;
     status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Completed';
-    venuePrepared?: boolean;
     paymentStatus: 'Unpaid' | 'Pending' | 'Confirmed' | 'Rejected';
     payments: GuestPaymentSubmission[];
     createdAt: string;
