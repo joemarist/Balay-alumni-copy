@@ -528,7 +528,7 @@ function formatReservationStatus(
                     </div>
 
                     {/* KPI Stat Cards */}
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${viewMode === 'user' ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
                         <div className="flex items-center gap-3.5 rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
                             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
                                 <CheckCircle className="size-5" />
@@ -544,22 +544,25 @@ function formatReservationStatus(
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-3.5 rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-                            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
-                                <Clock className="size-5" />
+                        {viewMode === 'user' && (
+                            <div className="flex items-center gap-3.5 rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+                                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+                                    <Clock className="size-5" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                                        Pending Verification
+                                    </p>
+                                    <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+                                        ₱{stats.totalPending.toLocaleString()}
+                                    </p>
+                                    <p className="text-xs text-amber-600/80 dark:text-amber-400/80">
+                                        {stats.pendingCount} transaction{stats.pendingCount !== 1 ? 's' : ''} awaiting review
+                                    </p>
+                                </div>
                             </div>
-                            <div className="min-w-0 flex-1">
-                                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                                    Pending Verification
-                                </p>
-                                <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">
-                                    ₱{stats.totalPending.toLocaleString()}
-                                </p>
-                                <p className="text-xs text-amber-600/80 dark:text-amber-400/80">
-                                    {stats.pendingCount} transaction{stats.pendingCount !== 1 ? 's' : ''} awaiting review
-                                </p>
-                            </div>
-                        </div>
+    
+                            )}
 
                         <div className="flex items-center gap-3.5 rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
                             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#F7E3E0] text-[#6B1E28] dark:bg-[#6B1E28]/20 dark:text-[#F7E3E0]">
