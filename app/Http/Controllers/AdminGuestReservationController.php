@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -117,7 +118,23 @@ class AdminGuestReservationController extends Controller
                 $this->assertCanApprove($reservation);
             }
 
-            $reservation->update(['status' => $status]);
+            $reservation->loadMissing('venue');
+
+            $updates = ['status' => $status];
+
+            if ($status === 'Approved') {
+                // Create a fresh checklist when a booking is approved or re-approved.
+                if ($reservation->status !== 'Approved' || empty($reservation->preparation_checklist)) {
+                    $updates['preparation_checklist'] = $this->buildPreparationChecklist(
+                        $reservation->venue?->inclusions ?? [],
+                    );
+                    $updates['venue_prepared_at'] = null;
+                }
+            } elseif (! in_array($status, ['Completed'], true)) {
+                $updates['venue_prepared_at'] = null;
+            }
+
+            $reservation->update($updates);
 
             // A rejected or cancelled reservation cannot keep payments waiting for review
             if (in_array($status, ['Rejected', 'Cancelled'], true)) {
@@ -148,6 +165,29 @@ class AdminGuestReservationController extends Controller
         return back();
     }
 
+
+    /**
+     * Snapshot each venue inclusion as an independent staff checklist item.
+     * This keeps an approved booking's preparation requirements stable even
+     * if an administrator edits the venue's inclusions later.
+     */
+    private function buildPreparationChecklist(array $inclusions): array
+    {
+        $items = collect($inclusions)
+            ->map(fn ($inclusion) => trim((string) $inclusion))
+            ->filter()
+            ->values();
+
+        if ($items->isEmpty()) {
+            $items = collect(['Complete standard venue setup and final inspection.']);
+        }
+
+        return $items->map(fn (string $text) => [
+            'id' => (string) Str::uuid(),
+            'text' => $text,
+            'done' => false,
+        ])->all();
+    }
 
     // Status, search text and event date taken from the query string
     private function filters(Request $request): array
