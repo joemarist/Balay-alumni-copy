@@ -98,7 +98,7 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                             System Activity Logs
                         </h1>
                         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                            Monitor and audit all user actions and system events.
+                            Review administrator actions recorded on Venues, Reservations, Scheduling, and Assigned Events.
                         </p>
                     </div>
                     <div className="flex items-center gap-2.5">
@@ -234,6 +234,13 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                                                                     <div key={key} className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                                                          <span className="font-semibold text-neutral-700 dark:text-neutral-300 capitalize">{key.replace(/_/g, ' ')}:</span>
                                                                          <span className="text-neutral-600 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 rounded px-1.5 py-0.5 line-through">{String(props.old[key])}</span>
+                                                                    </div>
+                                                                ));
+                                                            } else if (props.details && Object.keys(props.details).length > 0) {
+                                                                return Object.entries(props.details).map(([key, value]) => (
+                                                                    <div key={key} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                                                        <span className="font-semibold text-neutral-700 dark:text-neutral-300 capitalize">{key.replace(/_/g, ' ')}:</span>
+                                                                        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">{typeof value === 'object' ? JSON.stringify(value) : String(value)}</span>
                                                                     </div>
                                                                 ));
                                                             }
