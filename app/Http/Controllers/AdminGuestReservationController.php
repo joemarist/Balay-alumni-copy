@@ -59,7 +59,11 @@ class AdminGuestReservationController extends Controller
 
         AdminAudit::record($request, 'Reservations', 'Exported reservations', null, [], [], 'exported', [
             'record_count' => $reservations->count(),
-            'filters' => $this->filters($request),
+            'filters' => [
+                'status' => $this->filters($request)['status'],
+                'date' => $this->filters($request)['date'],
+                'search_used' => $this->filters($request)['search'] !== '',
+            ],
         ]);
 
         $filename = 'balay_reservations_' . now()->format('Y-m-d') . '.csv';
