@@ -225,6 +225,13 @@ class VenueController extends Controller
             throw $exception;
         }
 
+        AdminAudit::record($request, 'Venues', 'Created venue', $venue, [], [
+            'name' => $venue->name,
+            'category' => $venue->category,
+            'rate' => $venue->rate,
+            'available' => $venue->available,
+        ], 'created');
+
         return back()->with('success', 'Venue added successfully.');
     }
 
@@ -327,6 +334,20 @@ class VenueController extends Controller
             }
 
             throw $exception;
+        }
+
+        $venue->refresh();
+        $newValues = $venue->only($auditFields);
+        $oldChanges = [];
+        $newChanges = [];
+        foreach ($auditFields as $field) {
+            if (($oldValues[$field] ?? null) != ($newValues[$field] ?? null)) {
+                $oldChanges[$field] = $oldValues[$field] ?? null;
+                $newChanges[$field] = $newValues[$field] ?? null;
+            }
+        }
+        if ($newChanges !== []) {
+            AdminAudit::record($request, 'Venues', 'Updated venue', $venue, $oldChanges, $newChanges);
         }
 
         // Delete the previous uploaded file only after the record points to the new one.
