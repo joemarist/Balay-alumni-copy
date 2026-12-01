@@ -37,6 +37,7 @@ class GuestReservationResource extends JsonResource
 
             'paymentMethod' => $this->payment_method,
             'specialRequests' => $this->special_requests ?? '',
+            'venueReady' => $this->venueReady(),
             'totalAmount' => $this->total_amount,
             'status' => $this->status,
             'allowPartialPayment' => (bool) $this->allow_partial_payment,
