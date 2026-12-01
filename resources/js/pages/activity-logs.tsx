@@ -23,7 +23,7 @@ interface ActivityLog {
     action: string;
     description: string;
     level: LogLevel;
-    properties: string; // JSON string for dummy display
+    properties: string; // Serialized Spatie activity properties
 }
 interface ActivityLogsProps {
     logs: {
@@ -98,7 +98,7 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                             System Activity Logs
                         </h1>
                         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                            Review administrator actions recorded on Venues, Reservations, Scheduling, and Assigned Events.
+                            A chronological record of important actions performed across the admin dashboard.
                         </p>
                     </div>
                     <div className="flex items-center gap-2.5">
@@ -162,7 +162,7 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                                     <th className="px-4 py-3.5">Causer</th>
                                     <th className="px-4 py-3.5">Action</th>
                                     <th className="px-4 py-3.5">Subject</th>
-                                    <th className="px-4 py-3.5 w-[300px]">Properties / Details</th>
+                                    <th className="px-4 py-3.5 w-[300px]">Change Summary</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-neutral-200/70 bg-white dark:divide-neutral-800 dark:bg-neutral-900">
@@ -245,7 +245,11 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                                                                 ));
                                                             }
 
-                                                            return <span className="text-neutral-400 text-[11px] italic">No details recorded</span>;
+                                                            return (
+                                                                <span className="text-neutral-500 text-[11px] italic">
+                                                                    Action recorded. No field-level changes or extra context were captured for this event.
+                                                                </span>
+                                                            );
                                                         } catch {
                                                             return <span className="text-neutral-400 text-[11px]">Invalid data</span>;
                                                         }
