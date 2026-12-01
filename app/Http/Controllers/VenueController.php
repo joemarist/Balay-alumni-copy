@@ -139,7 +139,7 @@ class VenueController extends Controller
             ],
 
             'inclusions' => ['required', 'array', 'min:1'],
-            'inclusions.*' => ['string', 'max:255'],
+            'inclusions.*' => ['required', 'string', 'max:255'],
             'note' => ['nullable', 'string'],
             'image' => [
                 'nullable',
@@ -210,7 +210,7 @@ class VenueController extends Controller
             ],
 
             'inclusions' => ['required', 'array', 'min:1'],
-            'inclusions.*' => ['string', 'max:255'],
+            'inclusions.*' => ['required', 'string', 'max:255'],
             'note' => ['nullable', 'string'],
             'image' => [
                 'nullable',
