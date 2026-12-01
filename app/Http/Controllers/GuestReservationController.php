@@ -160,14 +160,16 @@ class GuestReservationController extends Controller
             'extension_rate_per_hour' => (float) $venue->extension_rate_per_hour,
             'inclusions' => array_values((array) ($inclusions ?? [])),
             'note' => $venue->note,
-            'image' => $this->imageUrl($venue->image),
+            'image' => $this->imageUrl($venue),
             'available' => (bool) $venue->available,
         ];
     }
 
-    // Full links and /paths are used as they are, other values are read from the public disk
-    private function imageUrl(?string $path): ?string
+    // Use the same reliable endpoint as the authenticated venue pages.
+    private function imageUrl(Venue $venue): ?string
     {
+        $path = $venue->image;
+
         if (! $path) {
             return null;
         }
@@ -176,6 +178,8 @@ class GuestReservationController extends Controller
             return $path;
         }
 
-        return Storage::disk('public')->url($path);
+        return Storage::disk('public')->exists($path)
+            ? route('venues.image', ['venue' => $venue->getKey()], false)
+            : null;
     }
 }
