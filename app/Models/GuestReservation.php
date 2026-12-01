@@ -34,6 +34,7 @@ class GuestReservation extends Model
         'selected_addons',
         'payment_method',
         'special_requests',
+        'completed_inclusions',
         'staff_notes',
         'total_amount',
         'allow_partial_payment',
@@ -46,6 +47,7 @@ class GuestReservation extends Model
         return [
             'event_date' => 'date',
             'selected_addons' => 'array',
+            'completed_inclusions' => 'array',
             'duration_hours' => 'float',
             'extension_hours' => 'float',
             'total_amount' => 'float',
@@ -70,6 +72,17 @@ class GuestReservation extends Model
         return $this->hasMany(GuestReservationPayment::class);
     }
 
+
+    public function venueReady(): bool
+    {
+        $inclusions = $this->venue?->inclusions ?? [];
+        if (! is_array($inclusions) || count($inclusions) === 0) {
+            return false;
+        }
+
+        $completed = $this->completed_inclusions ?? [];
+        return count(array_diff($inclusions, $completed)) === 0;
+    }
 
     // Total price in cents
     public function totalCents(): int
