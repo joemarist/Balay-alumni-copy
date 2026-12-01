@@ -24,8 +24,14 @@ class ActivityLogController extends Controller
                 ? $causer->getRoleNames()->first() ?? 'system'
                 : 'system';
 
-            $properties = $log->properties?->toArray() ?? [];\n\n            $subjectName = match (true) {
+            $properties = $log->properties?->toArray() ?? [];
+
+            $subjectName = match (true) {
                 $subject instanceof \App\Models\User => $subject->name,
+                $subject instanceof \App\Models\Venue => $subject->name,
+                $subject instanceof \App\Models\GuestReservation => 'Reservation ' . $subject->reference_code,
+                $subject instanceof \App\Models\GuestReservationPayment => 'Payment #' . $subject->getKey(),
+                $subject instanceof \App\Models\VenueBlock => 'Blocked date ' . $subject->block_date?->format('Y-m-d'),
                 $subject !== null => class_basename($subject) . ' #' . $subject->getKey(),
                 default => 'System',
             };
@@ -76,7 +82,9 @@ class ActivityLogController extends Controller
                 'causerRole' => $causerRole,
                 'subject' => $subjectName,
                 'action' => $action,
-                'description' => $log->description,
+                'description' => data_get($properties, 'page')
+                    ? data_get($properties, 'page') . ' · ' . $log->description
+                    : $log->description,
                 'level' => $level,
                 'properties' => $log->attribute_changes?->toJson() ?? $log->properties?->toJson() ?? '{}',
             ];
