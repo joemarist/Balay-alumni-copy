@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Models\VenueBlock;
 use App\Services\GuestReservationPricing;
+use App\Support\AdminAudit;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -213,6 +214,16 @@ class AdminSchedulingController extends Controller
             return $reservation;
         });
 
+        AdminAudit::record($request, 'Scheduling', 'Created reservation from schedule', $reservation, [], [
+            'reference_code' => $reservation->reference_code,
+            'venue' => $venue->name,
+            'event_date' => $reservation->event_date->toDateString(),
+            'start_time' => $start,
+            'end_time' => $end,
+            'total_amount' => $reservation->total_amount,
+            'payment_recorded' => $paymentCents > 0,
+        ], 'created');
+
         session()->flash('created_reservation', [
             'reference_code' => $reservation->reference_code,
             'access_token' => $reservation->access_token,
@@ -240,6 +251,17 @@ class AdminSchedulingController extends Controller
             'status' => ['required', 'in:' . self::STATUS_PENDING . ',' . self::STATUS_APPROVED],
             'amount' => ['required', 'numeric', 'min:0'],
         ]);
+
+        $auditOld = [
+            'venue_id' => $guestReservation->venue_id,
+            'event_type' => $guestReservation->event_type,
+            'guest_count' => $guestReservation->guest_count,
+            'event_date' => $guestReservation->event_date?->toDateString(),
+            'start_time' => (string) $guestReservation->start_time,
+            'end_time' => (string) $guestReservation->end_time,
+            'status' => $guestReservation->status,
+            'total_amount' => $guestReservation->total_amount,
+        ];
 
         DB::transaction(function () use ($validated, $guestReservation) {
             $reservation = GuestReservation::query()
@@ -318,13 +340,36 @@ class AdminSchedulingController extends Controller
             $reservation->update($changes);
         });
 
+        $guestReservation->refresh();
+        $auditNew = [
+            'venue_id' => $guestReservation->venue_id,
+            'event_type' => $guestReservation->event_type,
+            'guest_count' => $guestReservation->guest_count,
+            'event_date' => $guestReservation->event_date?->toDateString(),
+            'start_time' => (string) $guestReservation->start_time,
+            'end_time' => (string) $guestReservation->end_time,
+            'status' => $guestReservation->status,
+            'total_amount' => $guestReservation->total_amount,
+        ];
+        $oldChanges = [];
+        $newChanges = [];
+        foreach ($auditNew as $field => $value) {
+            if (($auditOld[$field] ?? null) != $value) {
+                $oldChanges[$field] = $auditOld[$field] ?? null;
+                $newChanges[$field] = $value;
+            }
+        }
+        if ($newChanges !== []) {
+            AdminAudit::record($request, 'Scheduling', 'Updated scheduled reservation', $guestReservation, $oldChanges, $newChanges);
+        }
+
         return back()->with('success', 'Reservation updated successfully.');
     }
 
 
     // Delete
 
-    public function destroy(GuestReservation $guestReservation): RedirectResponse
+    public function destroy(Request $request, GuestReservation $guestReservation): RedirectResponse
     {
         $this->authorizeAdmin();
 
@@ -334,6 +379,11 @@ class AdminSchedulingController extends Controller
             ]);
         }
 
+        AdminAudit::record($request, 'Scheduling', 'Deleted scheduled reservation', $guestReservation, [
+            'reference_code' => $guestReservation->reference_code,
+            'event_date' => $guestReservation->event_date->toDateString(),
+            'status' => $guestReservation->status,
+        ], [], 'deleted');
         $guestReservation->delete();
 
         return back()->with('success', 'Reservation deleted successfully.');
@@ -403,6 +453,15 @@ class AdminSchedulingController extends Controller
             return $counts;
         });
 
+        if ($counts['created'] > 0) {
+            $venue = Venue::find($validated['venue_id']);
+            AdminAudit::record($request, 'Scheduling', 'Blocked venue dates', $venue, [], [
+                'start_date' => $start->toDateString(),
+                'end_date' => $end->toDateString(),
+                'reason' => $validated['reason'] ?? 'Blocked by administrator',
+            ], 'created', $counts);
+        }
+
         $message = sprintf(
             'Bulk blocking complete: %d newly blocked, %d skipped due to reservations, %d already blocked.',
             $counts['created'],
@@ -416,10 +475,14 @@ class AdminSchedulingController extends Controller
 
     // Unblock
 
-    public function unblock(VenueBlock $venueBlock): RedirectResponse
+    public function unblock(Request $request, VenueBlock $venueBlock): RedirectResponse
     {
         $this->authorizeAdmin();
 
+        AdminAudit::record($request, 'Scheduling', 'Unblocked venue date', $venueBlock, [
+            'block_date' => $venueBlock->block_date->toDateString(),
+            'reason' => $venueBlock->reason,
+        ], [], 'deleted');
         $venueBlock->delete();
 
         return back()->with('success', 'Venue date unblocked successfully.');
