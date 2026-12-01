@@ -203,7 +203,7 @@ export default function AssignedEvents({ events }: Props) {
                                 <div className="flex flex-wrap gap-2">
                                     <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${badgeClass(event.prepStatus)}`}>{event.prepStatus}</span>
                                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${event.venueReady ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                                        Venue: {event.venueReady ? 'Ready' : 'Not Ready'}
+                                        Preparation: {event.venueReady ? 'Ready' : 'Pending'}
                                     </span>
                                 </div>
                             </div>
