@@ -85,11 +85,13 @@ class EventPackageController extends Controller
         ],
 
         'features' => [
-            'nullable',
+            'required',
             'array',
+            'min:1',
         ],
 
         'features.*' => [
+            'required',
             'string',
             'max:255',
         ],
@@ -205,11 +207,13 @@ public function update(
         ],
 
         'features' => [
-            'nullable',
+            'required',
             'array',
+            'min:1',
         ],
 
         'features.*' => [
+            'required',
             'string',
             'max:255',
         ],
