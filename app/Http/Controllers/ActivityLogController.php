@@ -34,6 +34,9 @@ class ActivityLogController extends Controller
                     ->orWhere('event', 'like', "%{$search}%")
                     ->orWhereHasMorph('causer', [User::class], function ($causerQuery) use ($search) {
                         $causerQuery->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHasMorph('subject', [EventPackage::class], function ($subjectQuery) use ($search) {
+                        $subjectQuery->where('name', 'like', "%{$search}%");
                     });
             });
         }
