@@ -120,6 +120,8 @@ class GuestReservationController extends Controller
                 'duration_hours' => $quote['duration_hours'],
                 'extension_hours' => $quote['extension_hours'],
                 'selected_addons' => $quote['selected_addons'],
+                // Snapshot what this client purchased so later package edits do not change staff tasks.
+                'checklist_items' => $this->buildChecklistItems($venue, $package, $quote['selected_addons']),
 
                 'payment_method' => $data['payment_method'],
                 'special_requests' => $data['special_requests'] ?? null,
@@ -140,6 +142,48 @@ class GuestReservationController extends Controller
         return response()->json((new GuestReservationResource($reservation))->resolve(), 201);
     }
 
+
+    /**
+     * Save a booking-time snapshot of venue inclusions, package inclusions,
+     * and the add-ons selected by the client.
+     */
+    private function buildChecklistItems(Venue $venue, ?EventPackage $package, array $selectedAddons): array
+    {
+        $items = [];
+
+        foreach ($this->checklistValues($venue->inclusions) as $index => $text) {
+            $items[] = ['key' => 'venue-' . $index, 'category' => 'venue', 'text' => $text];
+        }
+
+        foreach ($this->checklistValues($package?->features) as $index => $text) {
+            $items[] = ['key' => 'package-' . $index, 'category' => 'package', 'text' => $text];
+        }
+
+        foreach ($selectedAddons as $index => $addon) {
+            $name = trim((string) data_get($addon, 'name', ''));
+            if ($name !== '') {
+                $items[] = ['key' => 'addon-' . $index, 'category' => 'addons', 'text' => $name];
+            }
+        }
+
+        return $items;
+    }
+
+    private function checklistValues(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map(fn ($item) => trim((string) $item), $value),
+            fn ($item) => $item !== ''
+        ));
+    }
 
     // Only the fields the guest page needs, with the types React expects
     private function venuePayload(Venue $venue): array
