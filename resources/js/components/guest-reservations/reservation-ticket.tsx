@@ -277,8 +277,11 @@ export function ReservationTicket({
                     <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
                         Status: {reservation.status}
                     </span>
+                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${reservation.venueReady ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                        Venue: {reservation.venueReady ? 'Ready' : 'Not Ready'}
+                    </span>
                     <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${paymentBadge.className}`}
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${paymentBadge.className}`
                     >
                         {paymentBadge.text}
                     </span>
