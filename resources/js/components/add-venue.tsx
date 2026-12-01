@@ -1,4 +1,4 @@
-import { X, ImagePlus } from 'lucide-react';
+import { X, ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export type VenueCategory = 'Function Hall' | 'Conference' | 'Whole Venue';
@@ -40,7 +40,7 @@ function emptyFormState() {
         minimumBookingHours: '',
         extensionRatePerHour: '',
         rateDuration: '',
-        inclusionsText: '',
+        inclusions: [''],
         note: '',
         image: '',
         imageFile: null as File | null,
@@ -61,7 +61,7 @@ function venueToFormState(venue: AdminVenue) {
         minimumBookingHours: String(venue.minimumBookingHours),
         extensionRatePerHour: String(venue.extensionRatePerHour),
         rateDuration: venue.rateDuration,
-        inclusionsText: venue.inclusions.join('\n'),
+        inclusions: venue.inclusions.length ? [...venue.inclusions] : [''],
         note: venue.note ?? '',
         image: venue.image ?? '',
         imageFile: null as File | null,
@@ -130,7 +130,7 @@ function getMissingFields(form: ReturnType<typeof emptyFormState>): string[] {
         missing.push('Extension Rate / Hour')
     }
 
-    if (!form.inclusionsText.trim()) {
+    if (!form.inclusions.some((inclusion) => inclusion.trim())) {
         missing.push('Highlighted Features / Inclusions')
     }
     if (form.allowPartialPayment) {
@@ -163,7 +163,7 @@ function formsAreEqual(
         a.minimumBookingHours === b.minimumBookingHours &&
         a.extensionRatePerHour === b.extensionRatePerHour &&
         a.rateDuration === b.rateDuration &&
-        a.inclusionsText === b.inclusionsText &&
+        JSON.stringify(a.inclusions) === JSON.stringify(b.inclusions) &&
         a.note === b.note &&
         a.image === b.image &&
         a.imageFile === b.imageFile &&
@@ -198,6 +198,21 @@ export function VenueFormModal({
         setForm((current) => ({ ...current, [key]: value }));
     }
 
+    function updateInclusion(index: number, value: string) {
+        updateField('inclusions', form.inclusions.map((item, itemIndex) =>
+            itemIndex === index ? value : item,
+        ));
+    }
+
+    function addInclusion() {
+        updateField('inclusions', [...form.inclusions, '']);
+    }
+
+    function removeInclusion(index: number) {
+        const next = form.inclusions.filter((_, itemIndex) => itemIndex !== index);
+        updateField('inclusions', next.length ? next : ['']);
+    }
+
     function handleSubmit() {
         if (!canSubmit) {
             return;
@@ -213,9 +228,8 @@ export function VenueFormModal({
             minimumBookingHours: Number(form.minimumBookingHours) || 0,
             extensionRatePerHour: Number(form.extensionRatePerHour) || 0,
             rateDuration: form.rateDuration,
-            inclusions: form.inclusionsText
-                .split('\n')
-                .map((line) => line.trim())
+            inclusions: form.inclusions
+                .map((inclusion) => inclusion.trim())
                 .filter(Boolean),
             note: form.note || undefined,
             image: form.image || undefined,
@@ -428,16 +442,41 @@ export function VenueFormModal({
 
                         <div>
                             <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                                Highlighted Features / Inclusions
+                                Venue Inclusions / Features
                             </label>
-                            <textarea
-                                value={form.inclusionsText}
-                                onChange={(event) => updateField('inclusionsText', event.target.value)}
-                                placeholder={'One per line, e.g.\nTables & Chairs\nBasic Sound System\nFully Air-Conditioned'}
-                                rows={4}
-                                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:bg-white focus:outline-none"
-                            />
-                            <p className="mt-1 text-xs text-neutral-400">Enter one feature per line.</p>
+                            <div className="space-y-2">
+                                {form.inclusions.map((inclusion, index) => (
+                                    <div key={index} className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={inclusion}
+                                            onChange={(event) => updateInclusion(index, event.target.value)}
+                                            placeholder={`Inclusion ${index + 1}, e.g. Tables & Chairs`}
+                                            className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => removeInclusion(index)}
+                                            disabled={form.inclusions.length === 1}
+                                            aria-label={`Remove inclusion ${index + 1}`}
+                                            className="rounded-lg border border-neutral-200 p-2 text-neutral-500 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={addInclusion}
+                                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#6B1E28]/40 px-3 py-2 text-xs font-semibold text-[#6B1E28] hover:bg-[#F7E3E0]/50"
+                            >
+                                <Plus className="size-4" />
+                                Add Inclusion
+                            </button>
+                            <p className="mt-1 text-xs text-neutral-400">
+                                Add each included facility, equipment, or service as a separate item. These become the staff preparation checklist after approval.
+                            </p>
                         </div>
 
                         <div>
