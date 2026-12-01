@@ -79,9 +79,14 @@ class GuestReservation extends Model
     {
         $items = $this->checklist_items;
 
-        if (! is_array($items) || $items === []) {
+        if (! is_array($items)) {
             // Backward compatibility for older bookings without a checklist snapshot.
-            $items = collect($this->venue?->inclusions ?? [])
+            $inclusions = $this->venue?->inclusions ?? [];
+            if (is_string($inclusions)) {
+                $inclusions = json_decode($inclusions, true) ?? [];
+            }
+
+            $items = collect(is_array($inclusions) ? $inclusions : [])
                 ->map(fn ($text, $index) => ['key' => 'venue:' . $index, 'text' => $text])
                 ->all();
         }
