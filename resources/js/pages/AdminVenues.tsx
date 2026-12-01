@@ -160,9 +160,11 @@ export default function AdminVenues() {
 
             onSuccess: () => {
                 setFormModal(null);
-                setToast({
-                    message: `"${values.name}" was added successfully.`,
-                });
+                setToast({ message: `"${values.name}" was added successfully.` });
+            },
+            onError: (errors) => {
+                if (errors.image) setToast({ message: String(errors.image) });
+                else setToast({ message: 'The venue could not be saved. Check the required fields and try again.' });
             },
         });
     }
@@ -236,9 +238,11 @@ export default function AdminVenues() {
 
             onSuccess: () => {
                 setFormModal(null);
-                setToast({
-                    message: `"${values.name}" was updated successfully.`,
-                });
+                setToast({ message: `"${values.name}" was updated successfully.` });
+            },
+            onError: (errors) => {
+                if (errors.image) setToast({ message: String(errors.image) });
+                else setToast({ message: 'The venue could not be updated. Check the required fields and try again.' });
             },
         });
     }
@@ -296,6 +300,10 @@ export default function AdminVenues() {
                                         src={venue.image}
                                         alt={venue.name}
                                         className="size-full object-cover"
+                                        onError={(event) => {
+                                            event.currentTarget.onerror = null;
+                                            event.currentTarget.src = '/images/venue/venue-functionhall.png';
+                                        }}
                                     />
                                 ) : (
                                     <div className="flex size-full items-center justify-center text-sm text-neutral-400">
