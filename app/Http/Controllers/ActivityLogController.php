@@ -24,7 +24,7 @@ class ActivityLogController extends Controller
                 ? $causer->getRoleNames()->first() ?? 'system'
                 : 'system';
 
-            $subjectName = match (true) {
+            $properties = $log->properties?->toArray() ?? [];\n\n            $subjectName = match (true) {
                 $subject instanceof \App\Models\User => $subject->name,
                 $subject !== null => class_basename($subject) . ' #' . $subject->getKey(),
                 default => 'System',
@@ -38,7 +38,7 @@ class ActivityLogController extends Controller
             };
             $attributeChanges = $log->attribute_changes ?? [];
 
-            $action = match (true) {
+            $action = data_get($properties, 'action') ?? match (true) {
                 $subject instanceof \App\Models\Reservation &&
                     $log->event === 'created'
                     => 'Reservation Created',
