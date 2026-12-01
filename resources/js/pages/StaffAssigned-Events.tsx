@@ -16,8 +16,17 @@ import { useMemo, useState } from 'react';
 type PrepStage = 'Not Started' | 'In Progress' | 'Ready';
 
 type ChecklistItem = {
+    key: string;
     text: string;
     done: boolean;
+};
+
+type ChecklistGroup = {
+    key: string;
+    title: string;
+    items: ChecklistItem[];
+    completedCount: number;
+    totalCount: number;
 };
 
 type AssignedEvent = {
@@ -33,7 +42,8 @@ type AssignedEvent = {
     phone: string;
     email: string;
     specialRequests: string;
-    checklist: ChecklistItem[];
+    packageName?: string | null;
+    checklistGroups: ChecklistGroup[];
     prepStatus: PrepStage;
     venueReady: boolean;
     completedCount: number;
@@ -83,10 +93,11 @@ export default function AssignedEvents({ events }: Props) {
         });
     }, [events, activeTab, searchQuery]);
 
-    function toggleChecklist(event: AssignedEvent, itemText: string) {
-        const completedInclusions = event.checklist
-            .filter((item) => item.text === itemText ? !item.done : item.done)
-            .map((item) => item.text);
+    function toggleChecklist(event: AssignedEvent, itemKey: string) {
+        const completedInclusions = event.checklistGroups
+            .flatMap((group) => group.items)
+            .filter((item) => item.key === itemKey ? !item.done : item.done)
+            .map((item) => item.key);
 
         setSavingId(event.id);
         router.patch(
@@ -132,7 +143,7 @@ export default function AssignedEvents({ events }: Props) {
                     {[
                         { label: 'Assigned Events', value: stats.total, icon: CalendarDays },
                         { label: 'In Preparation', value: stats.inProgress, icon: Clock },
-                        { label: 'Venue Ready', value: stats.ready, icon: CheckCircle2 },
+                        { label: 'Ready for Event', value: stats.ready, icon: CheckCircle2 },
                         { label: 'Not Started', value: stats.notStarted, icon: AlertCircle },
                     ].map(({ label, value, icon: Icon }) => (
                         <div key={label} className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
@@ -184,6 +195,7 @@ export default function AssignedEvents({ events }: Props) {
                                     <h2 className="mt-1 font-serif text-xl font-bold text-neutral-900 dark:text-neutral-100">{event.eventType}</h2>
                                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-neutral-500 dark:text-neutral-400">
                                         <span className="flex items-center gap-1"><MapPin className="size-3.5" />{event.venue}</span>
+                                        {event.packageName && <span className="flex items-center gap-1"><CheckCircle2 className="size-3.5" />{event.packageName}</span>}
                                         <span className="flex items-center gap-1"><CalendarDays className="size-3.5" />{event.date} · {event.startTime} – {event.endTime}</span>
                                         <span className="flex items-center gap-1"><Users className="size-3.5" />{event.guests} guests</span>
                                     </div>
@@ -216,30 +228,45 @@ export default function AssignedEvents({ events }: Props) {
 
                                 <div>
                                     <div className="mb-2 flex items-center justify-between gap-2">
-                                        <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Venue Inclusions & Preparation Checklist</h3>
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Preparation Checklist</h3>
                                         <span className="text-xs font-semibold text-neutral-500">{event.completedCount}/{event.totalCount} complete</span>
                                     </div>
-                                    {event.checklist.length === 0 ? (
-                                        <p className="rounded-xl border border-dashed border-neutral-300 p-4 text-xs text-neutral-500 dark:border-neutral-700">No inclusions have been configured for this venue. Add inclusions in Venue Management to create the checklist.</p>
+                                    {event.checklistGroups.length === 0 ? (
+                                        <p className="rounded-xl border border-dashed border-neutral-300 p-4 text-xs text-neutral-500 dark:border-neutral-700">No preparation items were saved for this booking.</p>
                                     ) : (
                                         <div className="space-y-2">
-                                            {event.checklist.map((item) => (
-                                                <label key={item.text} className="flex cursor-pointer items-start gap-3 rounded-xl border border-neutral-200 p-3 text-sm hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/60">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={item.done}
-                                                        disabled={savingId === event.id}
-                                                        onChange={() => toggleChecklist(event, item.text)}
-                                                        className="mt-0.5 size-4 accent-[#6B1E28]"
-                                                    />
-                                                    <span className={item.done ? 'text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-200'}>{item.text}</span>
-                                                </label>
+                                            {event.checklistGroups.map((group, index) => (
+                                                <details key={group.key} open={index === 0} className="group overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+                                                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-neutral-50 px-3 py-3 text-sm font-semibold text-neutral-800 transition hover:bg-neutral-100 [&::-webkit-details-marker]:hidden dark:bg-neutral-800/70 dark:text-neutral-100 dark:hover:bg-neutral-800">
+                                                        <span>{group.title}</span>
+                                                        <span className="flex shrink-0 items-center gap-2">
+                                                            <span className={group.completedCount === group.totalCount ? 'rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300'}>
+                                                                {group.completedCount}/{group.totalCount}
+                                                            </span>
+                                                            <span aria-hidden="true" className="text-neutral-400 transition-transform group-open:rotate-180">⌄</span>
+                                                        </span>
+                                                    </summary>
+                                                    <div className="space-y-2 p-2">
+                                                        {group.items.map((item) => (
+                                                            <label key={item.key} className="flex cursor-pointer items-start gap-3 rounded-lg border border-neutral-100 p-3 text-sm hover:bg-neutral-50 dark:border-neutral-800/70 dark:hover:bg-neutral-800/60">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={item.done}
+                                                                    disabled={savingId === event.id}
+                                                                    onChange={() => toggleChecklist(event, item.key)}
+                                                                    className="mt-0.5 size-4 accent-[#6B1E28]"
+                                                                />
+                                                                <span className={item.done ? 'text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-200'}>{item.text}</span>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                </details>
                                             ))}
                                         </div>
                                     )}
-                                    <div className="mt-3 flex items-center justify-between rounded-xl bg-neutral-50 px-3 py-2 text-xs dark:bg-neutral-800/60">
-                                        <span className="text-neutral-500">Venue readiness is based on completing every listed inclusion.</span>
-                                        <strong className={event.venueReady ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>{event.venueReady ? 'Ready' : 'Pending'}</strong>
+                                    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-neutral-50 px-3 py-2 text-xs dark:bg-neutral-800/60">
+                                        <span className="text-neutral-500">Complete all venue, package, and selected add-on tasks to mark the event ready.</span>
+                                        <strong className={event.venueReady ? 'shrink-0 text-emerald-700 dark:text-emerald-300' : 'shrink-0 text-amber-700 dark:text-amber-300'}>{event.venueReady ? 'Ready' : 'Pending'}</strong>
                                     </div>
                                 </div>
                             </div>
