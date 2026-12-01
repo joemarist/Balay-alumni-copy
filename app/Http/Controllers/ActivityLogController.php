@@ -9,7 +9,10 @@ class ActivityLogController extends Controller
 {
     public function index()
     {
+        abort_unless(request()->user()?->hasAnyRole(['admin', 'superadmin']), 403);
+
         $logs = Activity::query()
+            ->where('log_name', 'admin-audit')
             ->with(['causer', 'subject'])
             ->latest()
             ->paginate(20);
