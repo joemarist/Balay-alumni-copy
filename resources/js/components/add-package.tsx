@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 export type PackageType = 'Basic' | 'Standard' | 'Premium';
@@ -62,7 +62,7 @@ function emptyFormState() {
         description: '',
         price: '',
         includedDurationHours: '',
-        featuresText: '',
+        features: [''],
         addons: [] as PackageAddon[],
         venueIds: [] as number[],
         venueExtensionRates: {} as Record<number, string>,
@@ -79,7 +79,7 @@ function packageToFormState(pkg: AdminPackage) {
         price: String(pkg.price),
         includedDurationHours: String(pkg.included_duration_hours),
 
-        featuresText: pkg.features.join('\n'),
+        features: pkg.features.length ? [...pkg.features] : [''],
 
         addons: pkg.addons.map((addon) => ({
             name: addon.name,
@@ -124,7 +124,7 @@ function getMissingFields(
         missing.push('Included Duration');
     }
 
-    if (!form.featuresText.trim()) {
+    if (!form.features.some((item) => item.trim())) {
         missing.push('Features & Inclusions');
     }
 
@@ -155,7 +155,7 @@ function formsAreEqual(
         a.description === b.description &&
         a.price === b.price &&
         a.includedDurationHours === b.includedDurationHours &&
-        a.featuresText === b.featuresText &&
+        JSON.stringify(a.features) === JSON.stringify(b.features) &&
         JSON.stringify(a.addons) === JSON.stringify(b.addons) &&
         JSON.stringify(a.venueIds) === JSON.stringify(b.venueIds) &&
         JSON.stringify(a.venueExtensionRates) ===
@@ -205,10 +205,7 @@ return;
         included_duration_hours:
             Number(form.includedDurationHours) || 0,
 
-        features: form.featuresText
-            .split('\n')
-            .map((line) => line.trim())
-            .filter(Boolean),
+        features: form.features.map((item) => item.trim()).filter(Boolean),
 
         addons: form.addons,
 
@@ -309,25 +306,49 @@ return;
                     </div>
 
                     <div>
-                        <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                            Features & Inclusions
-                        </label>
-
-                        <textarea
-                            value={form.featuresText}
-                            onChange={(e) =>
-                                updateField('featuresText', e.target.value)
-                            }
-                            placeholder={
-                                'Tables & chairs\nBasic sound system\n1 event coordinator'
-                            }
-                            rows={5}
-                            className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:bg-white focus:outline-none"
-                        />
-
-                        <p className="mt-1 text-xs text-neutral-400">
-                            Enter one inclusion per line.
-                        </p>
+                        <div className="mb-2 flex items-center justify-between">
+                            <div>
+                                <label className="block text-sm font-medium text-neutral-700">
+                                    Features & Inclusions
+                                </label>
+                                <p className="mt-1 text-xs text-neutral-400">
+                                    Add each package feature as a separate item.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => updateField('features', [...form.features, ''])}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#6B1E28] px-3 py-2 text-xs font-semibold text-[#6B1E28] hover:bg-[#fff8f8]"
+                            >
+                                <Plus className="size-3.5" /> Add feature
+                            </button>
+                        </div>
+                        <div className="space-y-2">
+                            {form.features.map((feature, index) => (
+                                <div key={index} className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={feature}
+                                        onChange={(e) => {
+                                            const features = [...form.features];
+                                            features[index] = e.target.value;
+                                            updateField('features', features);
+                                        }}
+                                        placeholder={index === 0 ? 'e.g. Tables and chairs' : 'Enter another feature'}
+                                        className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:outline-none"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => updateField('features', form.features.filter((_, itemIndex) => itemIndex !== index))}
+                                        disabled={form.features.length === 1}
+                                        aria-label="Remove feature"
+                                        className="rounded-lg p-2 text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
+                                    >
+                                        <X className="size-4" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
                     </div>
 
                     <div>
