@@ -347,8 +347,16 @@ class VenueController extends Controller
                 $newChanges[$field] = $newValues[$field] ?? null;
             }
         }
-        if ($newChanges !== []) {
-            AdminAudit::record($request, 'Venues', 'Updated venue', $venue, $oldChanges, $newChanges);
+        if ($newChanges !== [] || $newImagePath !== null) {
+            AdminAudit::record(
+                $request,
+                'Venues',
+                'Updated venue',
+                $venue,
+                $oldChanges,
+                $newChanges,
+                details: ['image_replaced' => $newImagePath !== null],
+            );
         }
 
         // Delete the previous uploaded file only after the record points to the new one.
