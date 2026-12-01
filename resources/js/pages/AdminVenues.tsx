@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { Clock, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -32,6 +32,7 @@ type BackendVenue = {
     downpayment_percentage: number | null;
 };
 export default function AdminVenues() {
+    usePoll(10000);
     const { venues = [] } = usePage<{
         venues?: BackendVenue[];
     }>().props;
