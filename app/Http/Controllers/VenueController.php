@@ -369,6 +369,7 @@ class VenueController extends Controller
         $this->authorizeAdmin();
 
         $imagePath = $venue->image;
+        AdminAudit::record($request, 'Venues', 'Deleted venue', $venue, ['name' => $venue->name, 'available' => $venue->available], [], 'deleted');
         $venue->delete();
 
         // Keep legacy files in public/images intact; remove only uploaded storage files.
@@ -388,9 +389,9 @@ class VenueController extends Controller
     {
         $this->authorizeAdmin();
 
-        $venue->update([
-            'available' => ! $venue->available,
-        ]);
+        $previous = (bool) $venue->available;
+        $venue->update(['available' => ! $previous]);
+        AdminAudit::record($request, 'Venues', 'Changed venue availability', $venue, ['available' => $previous], ['available' => (bool) $venue->available]);
 
         return back()->with('success', 'Venue availability updated.');
     }
