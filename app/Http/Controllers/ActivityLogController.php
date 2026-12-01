@@ -36,7 +36,7 @@ class ActivityLogController extends Controller
                 $subject instanceof \App\Models\GuestReservationPayment => 'Payment #' . $subject->getKey(),
                 $subject instanceof \App\Models\VenueBlock => 'Blocked date ' . $subject->block_date?->format('Y-m-d'),
                 $subject !== null => class_basename($subject) . ' #' . $subject->getKey(),
-                default => 'System',
+                default => data_get($properties, 'subject_label', 'System'),
             };
 
             $level = match ($log->event) {
