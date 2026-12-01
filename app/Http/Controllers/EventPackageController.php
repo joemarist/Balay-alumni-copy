@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\EventPackage;
 use App\Models\User;
 use App\Models\Venue;
+use App\Support\AdminAudit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,6 +14,31 @@ use Inertia\Response;
 
 class EventPackageController extends Controller
 {
+    private function auditSnapshot(EventPackage $package): array
+    {
+        $package->loadMissing('venues');
+
+        return [
+            'name' => $package->name,
+            'type' => $package->type,
+            'description' => $package->description,
+            'price' => $package->price,
+            'included_duration_hours' => $package->included_duration_hours,
+            'features' => $package->features ?? [],
+            'addons' => $package->addons ?? [],
+            'popular' => (bool) $package->popular,
+            'available' => (bool) $package->available,
+            'venues' => $package->venues
+                ->map(fn (Venue $venue) => [
+                    'name' => $venue->name,
+                    'extension_rate_per_hour' => $venue->pivot->extension_rate_per_hour,
+                ])
+                ->sortBy('name')
+                ->values()
+                ->all(),
+        ];
+    }
+
     private function authorizeAdmin(): void
     {
         $user = Auth::user();
@@ -167,6 +193,16 @@ class EventPackageController extends Controller
 
     $package->venues()->sync($venueSync);
 
+    AdminAudit::record(
+        $request,
+        'Event Packages',
+        'Event package created',
+        $package,
+        [],
+        $this->auditSnapshot($package),
+        'created',
+    );
+
     return back()->with(
         'success',
         'Event package added successfully.',
@@ -263,6 +299,8 @@ public function update(
         ],
     ]);
 
+    $oldSnapshot = $this->auditSnapshot($eventPackage);
+
     $eventPackage->update([
         'name' => $validated['name'],
         'type' => $validated['type'],
@@ -287,6 +325,16 @@ public function update(
 
     $eventPackage->venues()->sync($venueSync);
 
+    AdminAudit::record(
+        $request,
+        'Event Packages',
+        'Event package updated',
+        $eventPackage,
+        $oldSnapshot,
+        $this->auditSnapshot($eventPackage),
+        'updated',
+    );
+
     return back()->with(
         'success',
         'Event package updated successfully.',
@@ -294,9 +342,20 @@ public function update(
 }
 
 public function destroy(
+    Request $request,
     EventPackage $eventPackage,
 ): RedirectResponse {
     $this->authorizeAdmin();
+
+    AdminAudit::record(
+        $request,
+        'Event Packages',
+        'Event package deleted',
+        $eventPackage,
+        $this->auditSnapshot($eventPackage),
+        [],
+        'deleted',
+    );
 
     $eventPackage->delete();
 
@@ -307,13 +366,25 @@ public function destroy(
 }
 
 public function toggleAvailability(
+    Request $request,
     EventPackage $eventPackage,
 ): RedirectResponse {
     $this->authorizeAdmin();
 
+    $oldAvailability = (bool) $eventPackage->available;
     $eventPackage->update([
         'available' => ! $eventPackage->available,
     ]);
+
+    AdminAudit::record(
+        $request,
+        'Event Packages',
+        $eventPackage->available ? 'Event package made available' : 'Event package made unavailable',
+        $eventPackage,
+        ['available' => $oldAvailability],
+        ['available' => (bool) $eventPackage->available],
+        'updated',
+    );
 
     return back()->with(
         'success',
