@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\GuestReservation;
+use App\Support\AdminAudit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -42,6 +43,23 @@ class StaffAssignedEventsController extends Controller
             $data['completedInclusions'],
             $validKeys
         )));
+
+        $previous = $guestReservation->completed_inclusions ?? [];
+        $checked = array_values(array_diff($completed, $previous));
+        $unchecked = array_values(array_diff($previous, $completed));
+
+        if ($checked !== [] || $unchecked !== []) {
+            $labels = collect($this->checklistItems($guestReservation))->keyBy('key');
+            AdminAudit::record($request, 'Assigned Events', 'Updated event preparation checklist', $guestReservation, [
+                'completed_items' => array_map(fn ($key) => data_get($labels->get($key), 'text', $key), $unchecked),
+            ], [
+                'completed_items' => array_map(fn ($key) => data_get($labels->get($key), 'text', $key), $checked),
+            ], 'updated', [
+                'reference' => $guestReservation->reference_code,
+                'checked_count' => count($checked),
+                'unchecked_count' => count($unchecked),
+            ]);
+        }
 
         $guestReservation->update(['completed_inclusions' => $completed]);
 
