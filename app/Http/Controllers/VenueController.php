@@ -166,12 +166,29 @@ class VenueController extends Controller
             $validated['downpayment_percentage'] = null;
         }
 
+        $storedImage = null;
+
         if ($request->hasFile('image')) {
-            $validated['image'] = $request->file('image')
-                ->store('venues', 'public');
+            $storedImage = $request->file('image')->store('venues', 'public');
+
+            if (! $storedImage || ! Storage::disk('public')->exists($storedImage)) {
+                throw ValidationException::withMessages([
+                    'image' => 'The venue photo could not be saved. Please try again.',
+                ]);
+            }
+
+            $validated['image'] = $storedImage;
         }
 
-        Venue::create($validated);
+        try {
+            Venue::create($validated);
+        } catch (Throwable $exception) {
+            if ($storedImage) {
+                Storage::disk('public')->delete($storedImage);
+            }
+
+            throw $exception;
+        }
 
         return back()->with('success', 'Venue added successfully.');
     }
@@ -237,34 +254,45 @@ class VenueController extends Controller
             $validated['downpayment_percentage'] = null;
         }
 
-        /*
-         * Only replace the image if a NEW image was uploaded.
-         */
+        // Upload the replacement first so a failed upload never removes the current photo.
+        $newImagePath = null;
+        $oldImagePath = $venue->image;
+
         if ($request->hasFile('image')) {
-            /*
-             * Delete the old uploaded image.
-             * Do not delete old seeded /images/... files.
-             */
-            if (
-                $venue->image &&
-                ! str_starts_with($venue->image, '/') &&
-                ! str_starts_with($venue->image, 'http://') &&
-                ! str_starts_with($venue->image, 'https://')
-            ) {
-                Storage::disk('public')->delete($venue->image);
+            $newImagePath = $request->file('image')->store('venues', 'public');
+
+            if (! $newImagePath || ! Storage::disk('public')->exists($newImagePath)) {
+                throw ValidationException::withMessages([
+                    'image' => 'The new venue photo could not be saved. Your current photo was kept.',
+                ]);
             }
 
-            $validated['image'] = $request->file('image')
-                ->store('venues', 'public');
+            $validated['image'] = $newImagePath;
         } else {
-            /*
-             * No new image was selected.
-             * Keep the existing image.
-             */
+            // No replacement was uploaded; preserve the existing database path.
             unset($validated['image']);
         }
 
-        $venue->update($validated);
+        try {
+            $venue->update($validated);
+        } catch (Throwable $exception) {
+            if ($newImagePath) {
+                Storage::disk('public')->delete($newImagePath);
+            }
+
+            throw $exception;
+        }
+
+        // Delete the previous uploaded file only after the record points to the new one.
+        if (
+            $newImagePath &&
+            $oldImagePath &&
+            ! str_starts_with($oldImagePath, '/') &&
+            ! str_starts_with($oldImagePath, 'http://') &&
+            ! str_starts_with($oldImagePath, 'https://')
+        ) {
+            Storage::disk('public')->delete($oldImagePath);
+        }
 
         return back()->with('success', 'Venue updated successfully.');
     }
@@ -273,7 +301,18 @@ class VenueController extends Controller
     {
         $this->authorizeAdmin();
 
+        $imagePath = $venue->image;
         $venue->delete();
+
+        // Keep legacy files in public/images intact; remove only uploaded storage files.
+        if (
+            $imagePath &&
+            ! str_starts_with($imagePath, '/') &&
+            ! str_starts_with($imagePath, 'http://') &&
+            ! str_starts_with($imagePath, 'https://')
+        ) {
+            Storage::disk('public')->delete($imagePath);
+        }
 
         return back()->with('success', 'Venue deleted successfully.');
     }
