@@ -47,7 +47,7 @@ class VenueController extends Controller
         // Uploaded files are served through our own route. This avoids broken
         // APP_URL, URL-prefix, and public/storage symlink configurations.
         return Storage::disk('public')->exists($image)
-            ? route('venues.image', ['venue' => $venue->getKey()])
+            ? route('venues.image', ['venue' => $venue->getKey()], false)
             : null;
     }
 
