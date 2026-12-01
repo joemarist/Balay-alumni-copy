@@ -167,6 +167,17 @@ class VenueController extends Controller
             $validated['downpayment_percentage'] = null;
         }
 
+        // The browser marks an upload as expected so a PHP upload-limit or
+        // temporary-directory failure cannot silently create a venue without its photo.
+        if (
+            $request->boolean('image_upload_expected') &&
+            (! $request->hasFile('image') || ! $request->file('image')->isValid())
+        ) {
+            throw ValidationException::withMessages([
+                'image' => 'The selected photo did not reach the server. Check PHP upload_max_filesize, post_max_size, and the PHP temporary upload folder, then try again.',
+            ]);
+        }
+
         $storedImage = null;
 
         if ($request->hasFile('image')) {
@@ -253,6 +264,17 @@ class VenueController extends Controller
 
         if (! $validated['allow_partial_payment']) {
             $validated['downpayment_percentage'] = null;
+        }
+
+        // Do not silently keep the old image when the browser selected a replacement
+        // but PHP failed to receive it (for example, because of upload limits).
+        if (
+            $request->boolean('image_upload_expected') &&
+            (! $request->hasFile('image') || ! $request->file('image')->isValid())
+        ) {
+            throw ValidationException::withMessages([
+                'image' => 'The selected photo did not reach the server. Check PHP upload_max_filesize, post_max_size, and the PHP temporary upload folder, then try again. Your current photo was kept.',
+            ]);
         }
 
         // Upload the replacement first so a failed upload never removes the current photo.
