@@ -7,6 +7,7 @@ use App\Models\Reservation;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\ReservationPayment;
+use App\Models\GuestReservation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -57,20 +58,68 @@ class ReservationController extends Controller
     public function payments(): Response
     {
         $user = Auth::user();
+        $isAdmin = $user instanceof User
+            && $user->hasAnyRole(['admin', 'superadmin', 'staff']);
 
-        if (
-            $user instanceof User &&
-            $user->hasAnyRole(['admin', 'superadmin', 'staff'])
-        ) {
-            $reservations = Reservation::with([
-                'venue',
-                'user',
-                'eventPackage',
-                'payments.reviewer',
-            ])
+        if ($isAdmin) {
+            // Only successful payments attached to approved reservations belong in this ledger.
+            $reservations = Reservation::query()
+                ->where('status', 'approved')
+                ->whereHas('payments', fn ($query) => $query->where('status', 'confirmed'))
+                ->with([
+                    'venue',
+                    'user',
+                    'eventPackage',
+                    'payments' => fn ($query) => $query
+                        ->where('status', 'confirmed')
+                        ->with('reviewer'),
+                ])
                 ->latest()
                 ->get();
+
+            // Include the newer public guest reservation flow in the same ledger.
+            $guestPayments = GuestReservation::query()
+                ->where('status', 'Approved')
+                ->whereHas('payments', fn ($query) => $query->where('status', 'Confirmed'))
+                ->with([
+                    'venue',
+                    'payments' => fn ($query) => $query
+                        ->where('status', 'Confirmed')
+                        ->with('reviewer'),
+                ])
+                ->latest()
+                ->get()
+                ->flatMap(function (GuestReservation $reservation) {
+                    return $reservation->payments->map(function ($payment) use ($reservation) {
+                        return [
+                            'id' => 'GUEST-TXN-' . $payment->id,
+                            'paymentId' => $payment->id,
+                            'reservationId' => $reservation->id,
+                            'bookingRef' => $reservation->reference_code,
+                            'customer' => $reservation->guest_name,
+                            'email' => $reservation->guest_email,
+                            'description' => ($reservation->venue?->name ?? 'Venue')
+                                . ' — ' . $reservation->event_type
+                                . ' (' . $payment->payment_type . ')',
+                            'date' => ($payment->submitted_at ?? $payment->created_at)?->toDateTimeString(),
+                            'method' => $payment->payment_method,
+                            'amount' => (float) $payment->amount,
+                            'reservationTotal' => (float) $reservation->total_amount,
+                            'status' => 'Confirmed',
+                            'reservationStatus' => 'Approved',
+                            'paymentType' => $payment->payment_type,
+                            'proofImage' => $payment->proof_path
+                                ? route('admin.reservations.payments.proof', ['payment' => $payment->id], false)
+                                : null,
+                            'remarks' => $payment->admin_remarks
+                                ?? $payment->remarks
+                                ?? 'Confirmed payment.',
+                        ];
+                    });
+                })
+                ->values();
         } else {
+            // Customer accounts retain their own reservation/payment workflow.
             $reservations = Reservation::with([
                 'venue',
                 'eventPackage',
@@ -79,10 +128,13 @@ class ReservationController extends Controller
                 ->where('user_id', Auth::id())
                 ->latest()
                 ->get();
+
+            $guestPayments = collect();
         }
 
         return Inertia::render('payments', [
             'reservations' => $reservations,
+            'guestPayments' => $guestPayments,
         ]);
     }
 
