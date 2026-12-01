@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePoll } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { GuestBookVenueModal } from '@/components/guest-reservations/guest-book-venue-modal';
@@ -34,6 +34,7 @@ const sectionTitles: Record<GuestSection, string> = {
 };
 
 export default function GuestReservations({ venues }: Props) {
+    usePoll(10000);
     const [activeSection, setActiveSection] = useState<GuestSection>('venues');
 
     // Venues tab state
