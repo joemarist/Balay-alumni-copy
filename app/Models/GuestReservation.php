@@ -77,13 +77,31 @@ class GuestReservation extends Model
 
     public function venueReady(): bool
     {
-        $inclusions = $this->venue?->inclusions ?? [];
-        if (! is_array($inclusions) || count($inclusions) === 0) {
+        $items = $this->checklist_items;
+
+        if (! is_array($items) || $items === []) {
+            // Backward compatibility for older bookings without a checklist snapshot.
+            $items = collect($this->venue?->inclusions ?? [])
+                ->map(fn ($text, $index) => ['key' => 'venue:' . $index, 'text' => $text])
+                ->all();
+        }
+
+        if ($items === []) {
             return false;
         }
 
         $completed = $this->completed_inclusions ?? [];
-        return count(array_diff($inclusions, $completed)) === 0;
+
+        foreach ($items as $item) {
+            if (
+                ! in_array(data_get($item, 'key'), $completed, true)
+                && ! in_array(data_get($item, 'text'), $completed, true)
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Total price in cents
