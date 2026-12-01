@@ -285,6 +285,14 @@ export function ReservationTicket({
                 </div>
             </div>
 
+            <div className={`mx-4 mt-4 rounded-xl border px-4 py-3 text-sm font-semibold sm:mx-6 ${reservation.venuePrepared ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                {reservation.status !== 'Approved' && reservation.status !== 'Completed'
+                    ? 'Venue preparation status will appear after your booking is approved.'
+                    : reservation.venuePrepared
+                        ? '✓ Your venue is prepared and ready for the event.'
+                        : 'Your venue is being prepared by the staff.'}
+            </div>
+
             {/* Full reservation details, matching what the guest submitted */}
             <div className="space-y-4 p-4 sm:space-y-5 sm:p-6">
                 {/* Guest contact details */}
@@ -364,7 +372,7 @@ export function ReservationTicket({
                     </div>
 
                     {reservation.specialRequests && (
-                        <div className="mt-3 border-t border-[#f0e4e1] pt-3 text-xs text-[#765f63]">
+                        <div className="mt-3 whitespace-pre-line border-t border-[#f0e4e1] pt-3 text-xs text-[#765f63]">
                             <strong className="text-[#32191e]">
                                 Special Requests:
                             </strong>{' '}
