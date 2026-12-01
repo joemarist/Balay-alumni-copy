@@ -1,4 +1,4 @@
-import { X, ImagePlus } from 'lucide-react';
+import { X, ImagePlus, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 export type VenueCategory = 'Function Hall' | 'Conference' | 'Whole Venue';
@@ -40,7 +40,7 @@ function emptyFormState() {
         minimumBookingHours: '',
         extensionRatePerHour: '',
         rateDuration: '',
-        inclusionsText: '',
+        inclusions: [''],
         note: '',
         image: '',
         imageFile: null as File | null,
@@ -61,7 +61,7 @@ function venueToFormState(venue: AdminVenue) {
         minimumBookingHours: String(venue.minimumBookingHours),
         extensionRatePerHour: String(venue.extensionRatePerHour),
         rateDuration: venue.rateDuration,
-        inclusionsText: venue.inclusions.join('\n'),
+        inclusions: venue.inclusions.length ? [...venue.inclusions] : [''],
         note: venue.note ?? '',
         image: venue.image ?? '',
         imageFile: null as File | null,
@@ -130,7 +130,7 @@ function getMissingFields(form: ReturnType<typeof emptyFormState>): string[] {
         missing.push('Extension Rate / Hour')
     }
 
-    if (!form.inclusionsText.trim()) {
+    if (!form.inclusions.some((item) => item.trim())) {
         missing.push('Highlighted Features / Inclusions')
     }
     if (form.allowPartialPayment) {
@@ -163,7 +163,7 @@ function formsAreEqual(
         a.minimumBookingHours === b.minimumBookingHours &&
         a.extensionRatePerHour === b.extensionRatePerHour &&
         a.rateDuration === b.rateDuration &&
-        a.inclusionsText === b.inclusionsText &&
+        JSON.stringify(a.inclusions) === JSON.stringify(b.inclusions) &&
         a.note === b.note &&
         a.image === b.image &&
         a.imageFile === b.imageFile &&
@@ -213,10 +213,7 @@ export function VenueFormModal({
             minimumBookingHours: Number(form.minimumBookingHours) || 0,
             extensionRatePerHour: Number(form.extensionRatePerHour) || 0,
             rateDuration: form.rateDuration,
-            inclusions: form.inclusionsText
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean),
+            inclusions: form.inclusions.map((item) => item.trim()).filter(Boolean),
             note: form.note || undefined,
             image: form.image || undefined,
             imageFile: form.imageFile,
@@ -427,17 +424,47 @@ export function VenueFormModal({
                     </div>
 
                         <div>
-                            <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                                Highlighted Features / Inclusions
-                            </label>
-                            <textarea
-                                value={form.inclusionsText}
-                                onChange={(event) => updateField('inclusionsText', event.target.value)}
-                                placeholder={'One per line, e.g.\nTables & Chairs\nBasic Sound System\nFully Air-Conditioned'}
-                                rows={4}
-                                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:bg-white focus:outline-none"
-                            />
-                            <p className="mt-1 text-xs text-neutral-400">Enter one feature per line.</p>
+                            <div className="mb-2 flex items-center justify-between">
+                                <div>
+                                    <label className="block text-sm font-medium text-neutral-700">
+                                        Highlighted Features / Inclusions
+                                    </label>
+                                    <p className="mt-1 text-xs text-neutral-400">Add each venue inclusion as a separate item.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => updateField('inclusions', [...form.inclusions, ''])}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-[#6B1E28] px-3 py-2 text-xs font-semibold text-[#6B1E28] hover:bg-[#fff8f8]"
+                                >
+                                    <Plus className="size-3.5" /> Add inclusion
+                                </button>
+                            </div>
+                            <div className="space-y-2">
+                                {form.inclusions.map((inclusion, index) => (
+                                    <div key={index} className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={inclusion}
+                                            onChange={(event) => {
+                                                const inclusions = [...form.inclusions];
+                                                inclusions[index] = event.target.value;
+                                                updateField('inclusions', inclusions);
+                                            }}
+                                            placeholder={index === 0 ? 'e.g. Tables and chairs' : 'Enter another inclusion'}
+                                            className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-700 placeholder:text-neutral-400 focus:border-[#6B1E28] focus:outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => updateField('inclusions', form.inclusions.filter((_, itemIndex) => itemIndex !== index))}
+                                            disabled={form.inclusions.length === 1}
+                                            aria-label="Remove inclusion"
+                                            className="rounded-lg p-2 text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
+                                        >
+                                            <X className="size-4" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
 
                         <div>
