@@ -25,6 +25,20 @@ interface ActivityLog {
     level: LogLevel;
     properties: string; // Serialized Spatie activity properties
 }
+const formatAuditValue = (value: unknown): string => {
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (Array.isArray(value)) {
+        return value.length
+            ? value.map((item) => (
+                typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item)
+            )).join(', ')
+            : 'None';
+    }
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+};
+
 interface ActivityLogsProps {
     logs: {
         data: ActivityLog[];
@@ -158,7 +172,7 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                         <table className="relative w-full min-w-[800px] text-left text-xs">
                             <thead className="sticky top-0 z-10 bg-neutral-50 font-semibold uppercase tracking-wider text-neutral-500 shadow-sm dark:bg-neutral-800 dark:text-neutral-400">
                                 <tr>
-                                    <th className="px-4 py-3.5">Timestamp</th>
+                                    <th className="px-4 py-3.5">Timestamp (PHT)</th>
                                     <th className="px-4 py-3.5">Causer</th>
                                     <th className="px-4 py-3.5">Action</th>
                                     <th className="px-4 py-3.5">Subject</th>
@@ -217,9 +231,9 @@ export default function ActivityLogs({ logs }: ActivityLogsProps) {
                                                                 return Object.keys(props.attributes).map(key => (
                                                                     <div key={key} className="flex items-center gap-1.5 text-[11px] flex-wrap">
                                                                         <span className="font-semibold text-neutral-700 dark:text-neutral-300 capitalize">{key.replace(/_/g, ' ')}:</span>
-                                                                        <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 line-through">{String(props.old[key])}</span>
+                                                                        <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 line-through">{formatAuditValue(props.old[key])}</span>
                                                                         <span className="text-neutral-400 text-[10px]">➔</span>
-                                                                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-medium">{String(props.attributes[key])}</span>
+                                                                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-medium">{formatAuditValue(props.attributes[key])}</span>
                                                                     </div>
                                                                 ));
                                                             } else if (hasNew) {
