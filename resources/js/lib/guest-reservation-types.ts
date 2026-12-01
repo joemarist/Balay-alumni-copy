@@ -20,4 +20,5 @@ export type GuestReservation = Omit<GuestReservationRequest, 'payments'> & {
     payments: GuestPayment[];
     allowPartialPayment: boolean;
     downpaymentPercentage: number | null;
+    venueReady: boolean;
 };
