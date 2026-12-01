@@ -409,7 +409,8 @@ class VenueController extends Controller
 
         $previous = (bool) $venue->available;
         $venue->update(['available' => ! $previous]);
-        AdminAudit::record($request, 'Venues', 'Changed venue availability', $venue, ['available' => $previous], ['available' => (bool) $venue->available]);
+        $auditPage = $request->input('audit_page') === 'Scheduling' ? 'Scheduling' : 'Venues';
+        AdminAudit::record($request, $auditPage, 'Changed venue availability', $venue, ['available' => $previous], ['available' => (bool) $venue->available]);
 
         return back()->with('success', 'Venue availability updated.');
     }
